@@ -1,0 +1,30 @@
+# Environment files — never commit secrets
+.env
+.env.local
+.env.production
+portal-server/.env
+portal-server/.env.local
+portal-client/.env
+portal-client/.env.local
+portal-client/.env.production
+
+# Dependencies
+node_modules/
+portal-server/node_modules/
+portal-client/node_modules/
+
+# Build output
+portal-client/dist/
+
+# Logs
+*.log
+/var/log/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/settings.json
+
+# Temp deploy artifacts
+/tmp/
+*.tar.gz

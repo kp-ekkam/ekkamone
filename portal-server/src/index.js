@@ -1,0 +1,31 @@
+require('dotenv').config();
+const express = require('express');
+const cors    = require('cors');
+const morgan  = require('morgan');
+
+const app = express();
+
+app.use(cors({ origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173' }));
+app.use(express.json());
+app.use(morgan('dev'));
+
+app.use('/api/auth',      require('./routes/auth.routes'));
+app.use('/api/users',     require('./routes/users.routes'));
+app.use('/api/customers', require('./routes/customers.routes'));
+app.use('/api/projects',  require('./routes/projects.routes'));
+app.use('/api/revenue',   require('./routes/revenue.routes'));
+app.use('/api/expenses',  require('./routes/expenses.routes'));
+app.use('/api/employees', require('./routes/employees.routes'));
+app.use('/api/pl',        require('./routes/pl.routes'));
+app.use('/api/reports',   require('./routes/reports.routes'));
+app.use('/api/sales',     require('./routes/sales.routes'));
+
+app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
+
+app.use((err, req, res, _next) => {
+  console.error(err);
+  res.status(500).json({ error: 'Internal server error' });
+});
+
+const PORT = process.env.PORT || 3001;
+app.listen(PORT, () => console.log(`EkkamOne API running on port ${PORT}`));

@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(extract-text \"EkkamOne - Portal .docx\")",
+      "Bash(pandoc \"EkkamOne - Portal .docx\" -t markdown)"
+    ]
+  }
+}

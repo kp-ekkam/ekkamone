@@ -1,0 +1,45 @@
+version: '3.9'
+
+services:
+  db:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpass
+      MYSQL_DATABASE: ekkamone
+      MYSQL_USER: ekkam
+      MYSQL_PASSWORD: ekkampass
+    ports:
+      - "3306:3306"
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./deploy/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./deploy/seed-lookups.sql:/docker-entrypoint-initdb.d/02-seed-lookups.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "ekkam", "-pekkampass"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  server:
+    build: ./portal-server
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    environment:
+      PORT: 3001
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_NAME: ekkamone
+      DB_USER: ekkam
+      DB_PASSWORD: ekkampass
+      JWT_SECRET: change_this_in_production
+      JWT_EXPIRES_IN: 8h
+      NODE_ENV: production
+      CLIENT_ORIGIN: http://localhost:5173
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db_data:
