@@ -13,6 +13,7 @@ import Projects from './pages/Projects'
 import Sales from './pages/Sales'
 import Employees from './pages/Employees'
 import ExpenseMasters from './pages/ExpenseMasters'
+import DataImport from './pages/DataImport'
 import Reports from './pages/Reports'
 import Admin from './pages/Admin'
 
@@ -55,6 +56,9 @@ export default function App() {
 
               {/* Finance + Admin */}
               <Route path="expense-masters" element={<RoleRoute roles={['admin','finance']}><ExpenseMasters /></RoleRoute>} />
+
+              {/* Admin + Finance */}
+              <Route path="data-import" element={<RoleRoute roles={['admin','finance']}><DataImport /></RoleRoute>} />
 
               {/* Admin only */}
               <Route path="admin" element={<RoleRoute roles={['admin']}><Admin /></RoleRoute>} />

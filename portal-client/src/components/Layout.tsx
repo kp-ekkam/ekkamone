@@ -4,7 +4,7 @@ import type { Role } from '../contexts/AuthContext'
 import {
   LayoutDashboard, TrendingUp, Receipt, BarChart3,
   Building2, FolderKanban, Settings, LogOut, FileText,
-  UserCheck, Layers, Rocket
+  UserCheck, Layers, Rocket, Upload
 } from 'lucide-react'
 
 interface NavItem {
@@ -22,6 +22,7 @@ const nav: NavItem[] = [
   { label: 'Projects',        to: '/projects',        icon: FolderKanban,    section: null,         roles: ['admin','sales'] },
   { label: 'Employees',       to: '/employees',       icon: UserCheck,       section: null,         roles: ['admin','sales'] },
   { label: 'Expense Masters', to: '/expense-masters', icon: Layers,          section: 'Masters',    roles: ['admin','finance'] },
+  { label: 'Data Import',     to: '/data-import',     icon: Upload,           section: null,         roles: ['admin','finance'] },
   { label: 'Reports',         to: '/reports',         icon: BarChart3,       section: 'Analytics',  roles: ['admin','finance','viewer'] },
   { label: 'Admin',           to: '/admin',           icon: Settings,        section: 'Settings',   roles: ['admin'] },
 ]

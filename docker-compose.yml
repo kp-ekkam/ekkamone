@@ -1,45 +1,82 @@
 version: '3.9'
 
+# EkkamOne Portal — Full stack Docker setup
+#
+# Services:
+#   db      MySQL 8.0          (internal only, not exposed)
+#   server  Node.js API :3001  (internal only, proxied by client)
+#   client  Nginx + React SPA  → http://localhost:80
+#
+# First time setup:
+#   1. cp .env.docker.example .env.docker   (and set real JWT_SECRET)
+#   2. docker compose up --build
+#   3. Open http://localhost — login with the admin user you seeded
+#
+# Subsequent starts:
+#   docker compose up -d
+
 services:
+
+  # ── MySQL Database ──────────────────────────────────────────────────────────
   db:
     image: mysql:8.0
     restart: unless-stopped
+    env_file: .env.docker
     environment:
-      MYSQL_ROOT_PASSWORD: rootpass
-      MYSQL_DATABASE: ekkamone
-      MYSQL_USER: ekkam
-      MYSQL_PASSWORD: ekkampass
-    ports:
-      - "3306:3306"
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
+      MYSQL_DATABASE: ${DB_NAME:-ekkamone}
+      MYSQL_USER: ${DB_USER:-ekkam}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-ekkampass}
     volumes:
       - db_data:/var/lib/mysql
+      # Schema + seed auto-applied on first run
       - ./deploy/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
       - ./deploy/seed-lookups.sql:/docker-entrypoint-initdb.d/02-seed-lookups.sql:ro
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "ekkam", "-pekkampass"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost",
+             "-u", "${DB_USER:-ekkam}", "-p${DB_PASSWORD:-ekkampass}"]
       interval: 10s
       timeout: 5s
-      retries: 5
+      retries: 10
+      start_period: 30s
+    # DB port NOT exposed externally — only accessible within Docker network
 
+  # ── Node.js API ─────────────────────────────────────────────────────────────
   server:
-    build: ./portal-server
+    build:
+      context: ./portal-server
+      dockerfile: Dockerfile
+    image: ekkamone-server:latest
     restart: unless-stopped
-    ports:
-      - "3001:3001"
+    env_file: .env.docker
     environment:
       PORT: 3001
+      NODE_ENV: production
       DB_HOST: db
       DB_PORT: 3306
-      DB_NAME: ekkamone
-      DB_USER: ekkam
-      DB_PASSWORD: ekkampass
-      JWT_SECRET: change_this_in_production
-      JWT_EXPIRES_IN: 8h
-      NODE_ENV: production
-      CLIENT_ORIGIN: http://localhost:5173
+      DB_NAME: ${DB_NAME:-ekkamone}
+      DB_USER: ${DB_USER:-ekkam}
+      DB_PASSWORD: ${DB_PASSWORD:-ekkampass}
+      JWT_SECRET: ${JWT_SECRET:-change_this_in_production}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-8h}
+      CLIENT_ORIGIN: ${CLIENT_ORIGIN:-http://localhost}
     depends_on:
       db:
         condition: service_healthy
+    # Port NOT exposed — only the client Nginx container needs to reach it
+
+  # ── React SPA + Nginx ────────────────────────────────────────────────────────
+  client:
+    build:
+      context: ./portal-client
+      dockerfile: Dockerfile
+    image: ekkamone-client:latest
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-80}:80"
+    depends_on:
+      - server
 
 volumes:
   db_data:
+    name: ekkamone_db_data

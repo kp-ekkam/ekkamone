@@ -1,4 +1,5 @@
 # Environment files — never commit secrets
+.env.docker
 .env
 .env.local
 .env.production

@@ -19,6 +19,7 @@ app.use('/api/employees', require('./routes/employees.routes'));
 app.use('/api/pl',        require('./routes/pl.routes'));
 app.use('/api/reports',   require('./routes/reports.routes'));
 app.use('/api/sales',     require('./routes/sales.routes'));
+app.use('/api/import',    require('./routes/import.routes'));
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
 
