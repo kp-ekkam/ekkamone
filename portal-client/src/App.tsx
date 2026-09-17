@@ -16,6 +16,7 @@ import ExpenseMasters from './pages/ExpenseMasters'
 import DataImport from './pages/DataImport'
 import Reports from './pages/Reports'
 import Admin from './pages/Admin'
+import ProjectDocuments from './pages/ProjectDocuments'
 
 const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1 } } })
 
@@ -52,6 +53,7 @@ export default function App() {
               <Route path="sales"     element={<RoleRoute roles={['admin','sales']}><Sales /></RoleRoute>} />
               <Route path="customers" element={<RoleRoute roles={['admin','sales']}><Customers /></RoleRoute>} />
               <Route path="projects"  element={<RoleRoute roles={['admin','sales']}><Projects /></RoleRoute>} />
+              <Route path="projects/:projectId/docs" element={<RoleRoute roles={['admin','sales','finance']}><ProjectDocuments /></RoleRoute>} />
               <Route path="employees" element={<RoleRoute roles={['admin','sales']}><Employees /></RoleRoute>} />
 
               {/* Finance + Admin */}

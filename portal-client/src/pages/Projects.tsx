@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
+import { FileText } from 'lucide-react'
 import api from '../lib/api'
 
 interface Project {
@@ -128,7 +130,14 @@ export default function Projects() {
                     <td>{p.project_type || '—'}</td>
                     <td><span className={`badge badge-${p.stage === 'customer' ? 'success' : 'warning'}`}>{p.stage === 'customer' ? 'Customer' : 'Prospect'}</span></td>
                     <td style={{ textAlign: 'right', fontFamily: 'monospace', fontSize: 13 }}>{p.tcv ? fmtINR(parseFloat(String(p.tcv))) : '—'}</td>
-                    <td><button className="btn btn-sm btn-secondary" onClick={() => openEdit(p)}>Edit</button></td>
+                    <td>
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        <button className="btn btn-sm btn-secondary" onClick={() => openEdit(p)}>Edit</button>
+                        <Link to={`/projects/${p.id}/docs`} className="btn btn-sm btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, textDecoration: 'none' }}>
+                          <FileText size={12} />Docs
+                        </Link>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>

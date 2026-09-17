@@ -24,4 +24,23 @@ function requireRole(...roles) {
   };
 }
 
-module.exports = { authenticate, requireRole };
+// Permission-based check (queries DB; caches nothing — fast enough for API calls)
+const pool = require('../db/pool');
+
+async function requirePermission(slug) {
+  return async (req, res, next) => {
+    if (!req.user) return res.status(401).json({ error: 'Unauthorised' });
+    try {
+      const [[row]] = await pool.query(
+        'SELECT 1 FROM role_permissions WHERE role_name=? AND permission=? LIMIT 1',
+        [req.user.role, slug]
+      );
+      if (!row) return res.status(403).json({ error: `Forbidden — requires permission: ${slug}` });
+      next();
+    } catch {
+      res.status(500).json({ error: 'Auth check failed' });
+    }
+  };
+}
+
+module.exports = { authenticate, requireRole, requirePermission };
