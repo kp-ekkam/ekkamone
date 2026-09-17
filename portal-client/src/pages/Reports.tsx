@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, Legend,
@@ -6,7 +5,9 @@ import {
   LineChart, Line, Area, AreaChart,
 } from 'recharts'
 import api from '../lib/api'
-import { formatINR, currentFY } from '../lib/format'
+import { formatINR } from '../lib/format'
+
+const FY = 2026
 
 const FY_MONTHS = [
   { month: 4, label: 'Apr' }, { month: 5, label: 'May' }, { month: 6, label: 'Jun' },
@@ -41,8 +42,7 @@ const CustomTooltip = ({ active, payload, label }: any) => {
 }
 
 export default function Reports() {
-  const [fy, setFy] = useState(currentFY())
-  const fyOptions = [2023, 2024, 2025, 2026]
+  const fy = FY
 
   const { data: kpis, isLoading } = useQuery({
     queryKey: ['kpis', fy],
@@ -82,22 +82,14 @@ export default function Reports() {
 
   return (
     <div>
-      {/* FY Selector */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 20 }}>
-        <span style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 500 }}>Financial Year:</span>
-        <div style={{ display: 'flex', gap: 4 }}>
-          {fyOptions.map(y => (
-            <button key={y} onClick={() => setFy(y)} className={`btn btn-sm ${y === fy ? 'btn-primary' : 'btn-secondary'}`}>
-              FY {y}–{(y+1).toString().slice(2)}
-            </button>
-          ))}
-        </div>
+      <div style={{ marginBottom: 20 }}>
+        <span style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 600 }}>FY 2026–27</span>
       </div>
 
       {isLoading ? (
         <div className="empty">Loading report data…</div>
       ) : !s ? (
-        <div className="empty">No data available for FY {fy}–{(fy+1).toString().slice(2)}</div>
+        <div className="empty">No data available for FY 2026–27</div>
       ) : (
         <>
           {/* KPI Row */}

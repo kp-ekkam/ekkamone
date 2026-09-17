@@ -1,8 +1,10 @@
-import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import api from '../lib/api'
-import { formatINR, currentFY } from '../lib/format'
-import { TrendingUp, Receipt, TrendingDown, Users, Building2, Target } from 'lucide-react'
+import { formatINR } from '../lib/format'
+import { useAuth } from '../contexts/AuthContext'
+import { TrendingUp, Receipt, TrendingDown, Users, Building2, Target, Handshake, Trophy } from 'lucide-react'
+
+const FY = 2026
 
 const FY_MONTHS = [
   { month: 4, label: 'Apr' }, { month: 5, label: 'May' }, { month: 6, label: 'Jun' },
@@ -12,12 +14,26 @@ const FY_MONTHS = [
 ]
 
 export default function Dashboard() {
-  const [fy, setFy] = useState(currentFY())
-  const fyOptions = [2023, 2024, 2025, 2026]
+  const fy = FY
+  const { hasRole } = useAuth()
+  const isSales   = hasRole('sales')
+  const canFinance = hasRole('admin', 'finance')
 
   const { data: kpis, isLoading } = useQuery({
     queryKey: ['kpis', fy],
     queryFn: () => api.get(`/reports/kpis?fy_year=${fy}`).then(r => r.data),
+  })
+
+  const { data: pipeline = [] } = useQuery<any[]>({
+    queryKey: ['sales-pipeline'],
+    queryFn: () => api.get('/sales/pipeline').then(r => r.data),
+    enabled: isSales,
+  })
+
+  const { data: leaderboard = [] } = useQuery<any[]>({
+    queryKey: ['sales-leaderboard', fy],
+    queryFn: () => api.get(`/sales/leaderboard?fy_year=${fy}`).then(r => r.data),
+    enabled: isSales,
   })
 
   const s = kpis?.summary
@@ -32,29 +48,140 @@ export default function Dashboard() {
     1
   )
 
+  // Pipeline stats for sales dashboard
+  const STAGE_ORDER = ['prospect','qualified','proposal','negotiation','won','lost']
+  const STAGE_LABEL: Record<string,string> = { prospect:'Prospect', qualified:'Qualified', proposal:'Proposal', negotiation:'Negotiation', won:'Won', lost:'Lost' }
+  const STAGE_COLOR: Record<string,string> = { prospect:'#64748b', qualified:'#2563eb', proposal:'#7c3aed', negotiation:'#d97706', won:'#059669', lost:'#dc2626' }
+  const pipelineByStage: Record<string,{count:number;tcv:number}> = {}
+  for (const deal of pipeline) {
+    const st = deal.pipeline_stage || 'prospect'
+    if (!pipelineByStage[st]) pipelineByStage[st] = { count: 0, tcv: 0 }
+    pipelineByStage[st].count++
+    pipelineByStage[st].tcv += parseFloat(deal.tcv || 0)
+  }
+  const totalPipelineTCV = pipeline.reduce((s: number, d: any) => s + parseFloat(d.tcv || 0), 0)
+  const wonDeals = pipeline.filter((d: any) => d.pipeline_stage === 'won')
+  const wonTCV   = wonDeals.reduce((s: number, d: any) => s + parseFloat(d.tcv || 0), 0)
+
   return (
     <div>
-      {/* FY Selector */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 20 }}>
-        <span style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 500 }}>Financial Year:</span>
-        <div style={{ display: 'flex', gap: 4 }}>
-          {fyOptions.map(y => (
-            <button
-              key={y}
-              onClick={() => setFy(y)}
-              style={{
-                padding: '4px 14px', fontSize: 13, borderRadius: 6, cursor: 'pointer', fontWeight: 600,
-                border: y === fy ? '2px solid #2563eb' : '1.5px solid #e2e8f0',
-                background: y === fy ? '#eff6ff' : '#fff',
-                color: y === fy ? '#2563eb' : '#64748b',
-              }}
-            >
-              FY {y}–{(y + 1).toString().slice(2)}
-            </button>
-          ))}
-        </div>
+      <div style={{ marginBottom: 20, display: 'flex', alignItems: 'center', gap: 10 }}>
+        <span style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 600 }}>FY 2026–27</span>
+        {isSales && <span className="badge badge-warning" style={{ fontSize: 11 }}>Sales View</span>}
+        {canFinance && <span className="badge badge-success" style={{ fontSize: 11 }}>Finance View</span>}
       </div>
 
+      {/* ── SALES DASHBOARD ─────────────────────────────── */}
+      {isSales && (
+        <>
+          <div className="stat-grid" style={{ gridTemplateColumns: 'repeat(4,1fr)', marginBottom: 20 }}>
+            <div className="stat-card accent">
+              <div className="label"><Target size={12} style={{ marginRight: 4 }} />Pipeline TCV</div>
+              <div className="value">{formatINR(totalPipelineTCV)}</div>
+              <div className="sub">{pipeline.length} active deals</div>
+            </div>
+            <div className="stat-card success">
+              <div className="label"><Trophy size={12} style={{ marginRight: 4 }} />Won TCV</div>
+              <div className="value">{formatINR(wonTCV)}</div>
+              <div className="sub">{wonDeals.length} deals won</div>
+            </div>
+            <div className="stat-card">
+              <div className="label"><Handshake size={12} style={{ marginRight: 4 }} />Customers / Prospects</div>
+              <div className="value" style={{ fontSize: 28 }}>{s?.customerCount ?? '—'} / {s?.prospectCount ?? '—'}</div>
+              <div className="sub">Active engagements</div>
+            </div>
+            <div className="stat-card">
+              <div className="label"><Users size={12} style={{ marginRight: 4 }} />Active Employees</div>
+              <div className="value" style={{ fontSize: 28 }}>{s?.activeEmployees ?? '—'}</div>
+              <div className="sub">Headcount</div>
+            </div>
+          </div>
+
+          <div className="grid-2" style={{ gap: 20, marginBottom: 20 }}>
+            {/* Pipeline by stage */}
+            <div className="card">
+              <div className="card-header"><h3>Pipeline by Stage</h3></div>
+              <div className="card-body" style={{ padding: 0 }}>
+                <table>
+                  <tbody>
+                    {STAGE_ORDER.map(st => {
+                      const info = pipelineByStage[st]
+                      if (!info) return null
+                      const pct = totalPipelineTCV > 0 ? ((info.tcv / totalPipelineTCV) * 100).toFixed(0) : 0
+                      return (
+                        <tr key={st}>
+                          <td><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: STAGE_COLOR[st], marginRight: 6 }} />{STAGE_LABEL[st]}</td>
+                          <td style={{ textAlign: 'center', color: '#94a3b8', fontSize: 12 }}>{info.count} deals</td>
+                          <td style={{ width: 80 }}>
+                            <div style={{ background: '#f1f5f9', borderRadius: 4, height: 6, overflow: 'hidden' }}>
+                              <div style={{ width: `${pct}%`, height: '100%', background: STAGE_COLOR[st], borderRadius: 4 }} />
+                            </div>
+                          </td>
+                          <td style={{ textAlign: 'right', fontWeight: 600, fontFamily: 'monospace', fontSize: 13 }}>{formatINR(info.tcv)}</td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Sales leaderboard */}
+            <div className="card">
+              <div className="card-header"><h3>Sales Leaderboard — FY 2026–27</h3></div>
+              <div className="card-body" style={{ padding: 0 }}>
+                {leaderboard.length === 0 ? (
+                  <div className="empty">No leaderboard data</div>
+                ) : (
+                  <table>
+                    <thead><tr><th>Rep</th><th style={{ textAlign: 'right' }}>Won</th><th style={{ textAlign: 'right' }}>Pipeline</th><th style={{ textAlign: 'right' }}>Deals</th></tr></thead>
+                    <tbody>
+                      {leaderboard.slice(0, 8).map((rep: any, i: number) => (
+                        <tr key={rep.employee_id}>
+                          <td style={{ fontWeight: 600 }}>
+                            <span style={{ color: '#94a3b8', marginRight: 8, fontSize: 12 }}>#{i+1}</span>{rep.name}
+                          </td>
+                          <td style={{ textAlign: 'right', fontFamily: 'monospace', fontSize: 13, color: '#059669', fontWeight: 600 }}>{formatINR(parseFloat(rep.actuals || 0))}</td>
+                          <td style={{ textAlign: 'right', fontFamily: 'monospace', fontSize: 13, color: '#2563eb' }}>{formatINR(parseFloat(rep.projected || 0))}</td>
+                          <td style={{ textAlign: 'right', color: '#94a3b8', fontSize: 12 }}>{rep.deal_count}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            </div>
+
+            {/* Recent pipeline deals */}
+            <div className="card" style={{ gridColumn: '1 / -1' }}>
+              <div className="card-header"><h3>Active Pipeline</h3></div>
+              <div className="card-body" style={{ padding: 0 }}>
+                {pipeline.filter((d: any) => d.pipeline_stage !== 'lost').length === 0 ? (
+                  <div className="empty">No active deals</div>
+                ) : (
+                  <table>
+                    <thead><tr><th>Customer</th><th>Deal</th><th>Stage</th><th>Owner</th><th style={{ textAlign: 'right' }}>TCV</th><th>Close Date</th></tr></thead>
+                    <tbody>
+                      {pipeline.filter((d: any) => d.pipeline_stage !== 'lost').slice(0, 10).map((d: any) => (
+                        <tr key={d.id}>
+                          <td style={{ fontWeight: 600 }}>{d.customer_name}</td>
+                          <td style={{ color: '#64748b', fontSize: 13 }}>{d.name}</td>
+                          <td><span style={{ display: 'inline-block', padding: '2px 8px', borderRadius: 4, fontSize: 11, fontWeight: 600, background: STAGE_COLOR[d.pipeline_stage] + '20', color: STAGE_COLOR[d.pipeline_stage] }}>{STAGE_LABEL[d.pipeline_stage] || d.pipeline_stage}</span></td>
+                          <td style={{ fontSize: 13, color: '#64748b' }}>{d.account_owner || '—'}</td>
+                          <td style={{ textAlign: 'right', fontFamily: 'monospace', fontSize: 13, fontWeight: 600 }}>{d.tcv ? formatINR(parseFloat(d.tcv)) : '—'}</td>
+                          <td style={{ fontSize: 12, color: '#94a3b8' }}>{d.close_date ? new Date(d.close_date).toLocaleDateString('en-IN') : '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* ── FINANCE / ADMIN / VIEWER KPI CARDS ─────────── */}
       {/* KPI Cards */}
       <div className="stat-grid" style={{ gridTemplateColumns: 'repeat(3,1fr)', marginBottom: 20 }}>
         <div className="stat-card accent">
@@ -67,16 +194,20 @@ export default function Dashboard() {
           <div className="value" style={{ color: '#059669' }}>{isLoading ? '…' : formatINR(s?.actualsYTD ?? 0)}</div>
           <div className="sub">Confirmed revenue</div>
         </div>
-        <div className={`stat-card ${!s || s.netProfit >= 0 ? 'success' : 'warning'}`}>
-          <div className="label"><TrendingDown size={12} style={{ marginRight: 4 }} />Net P&L</div>
-          <div className="value">{isLoading ? '…' : formatINR(s?.netProfit ?? 0)}</div>
-          <div className="sub">{s?.netMarginPct ?? 0}% net margin</div>
-        </div>
-        <div className="stat-card">
-          <div className="label"><Receipt size={12} style={{ marginRight: 4 }} />Total Expenses</div>
-          <div className="value">{isLoading ? '…' : formatINR(s?.totalExpenses ?? 0)}</div>
-          <div className="sub">Salary + OPEX + CAPEX</div>
-        </div>
+        {canFinance && (
+          <div className={`stat-card ${!s || s.netProfit >= 0 ? 'success' : 'warning'}`}>
+            <div className="label"><TrendingDown size={12} style={{ marginRight: 4 }} />Net P&L</div>
+            <div className="value">{isLoading ? '…' : formatINR(s?.netProfit ?? 0)}</div>
+            <div className="sub">{s?.netMarginPct ?? 0}% net margin</div>
+          </div>
+        )}
+        {canFinance && (
+          <div className="stat-card">
+            <div className="label"><Receipt size={12} style={{ marginRight: 4 }} />Total Expenses</div>
+            <div className="value">{isLoading ? '…' : formatINR(s?.totalExpenses ?? 0)}</div>
+            <div className="sub">Salary + OPEX + CAPEX</div>
+          </div>
+        )}
         <div className="stat-card">
           <div className="label"><Building2 size={12} style={{ marginRight: 4 }} />Customers / Prospects</div>
           <div className="value" style={{ fontSize: 28 }}>{isLoading ? '…' : `${s?.customerCount ?? 0} / ${s?.prospectCount ?? 0}`}</div>
@@ -195,46 +326,48 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {/* Expense Breakdown */}
-        <div className="card">
-          <div className="card-header"><h3>Expense Breakdown</h3></div>
-          <div className="card-body" style={{ padding: 0 }}>
-            {!s ? (
-              <div className="empty">No data for FY {fy}</div>
-            ) : (
-              <table>
-                <tbody>
-                  <tr style={{ background: '#fefce8' }}>
-                    <td style={{ fontWeight: 600 }}>💼 Total Payroll</td>
-                    <td style={{ textAlign: 'right', fontWeight: 700, fontFamily: 'monospace', fontSize: 13 }}>{formatINR(s.totalSalary)}</td>
-                    <td style={{ textAlign: 'right', color: '#94a3b8', fontSize: 12 }}>
-                      {s.totalExpenses > 0 ? ((s.totalSalary / s.totalExpenses) * 100).toFixed(0) : 0}%
-                    </td>
-                  </tr>
-                  <tr>
-                    <td style={{ fontWeight: 600 }}>📋 OPEX</td>
-                    <td style={{ textAlign: 'right', fontWeight: 700, fontFamily: 'monospace', fontSize: 13 }}>{formatINR(s.opexTotal)}</td>
-                    <td style={{ textAlign: 'right', color: '#94a3b8', fontSize: 12 }}>
-                      {s.totalExpenses > 0 ? ((s.opexTotal / s.totalExpenses) * 100).toFixed(0) : 0}%
-                    </td>
-                  </tr>
-                  <tr style={{ background: '#fff7ed' }}>
-                    <td style={{ fontWeight: 600 }}>🖥 CAPEX</td>
-                    <td style={{ textAlign: 'right', fontWeight: 700, fontFamily: 'monospace', fontSize: 13 }}>{formatINR(s.capexTotal)}</td>
-                    <td style={{ textAlign: 'right', color: '#94a3b8', fontSize: 12 }}>
-                      {s.totalExpenses > 0 ? ((s.capexTotal / s.totalExpenses) * 100).toFixed(0) : 0}%
-                    </td>
-                  </tr>
-                  <tr style={{ background: '#f8fafc', borderTop: '2px solid #e2e8f0' }}>
-                    <td style={{ fontWeight: 700 }}>Total</td>
-                    <td style={{ textAlign: 'right', fontWeight: 700, fontFamily: 'monospace', fontSize: 13 }}>{formatINR(s.totalExpenses)}</td>
-                    <td />
-                  </tr>
-                </tbody>
-              </table>
-            )}
+        {/* Expense Breakdown — finance/admin only */}
+        {canFinance && (
+          <div className="card">
+            <div className="card-header"><h3>Expense Breakdown</h3></div>
+            <div className="card-body" style={{ padding: 0 }}>
+              {!s ? (
+                <div className="empty">No data for FY {fy}</div>
+              ) : (
+                <table>
+                  <tbody>
+                    <tr style={{ background: '#fefce8' }}>
+                      <td style={{ fontWeight: 600 }}>💼 Total Payroll</td>
+                      <td style={{ textAlign: 'right', fontWeight: 700, fontFamily: 'monospace', fontSize: 13 }}>{formatINR(s.totalSalary)}</td>
+                      <td style={{ textAlign: 'right', color: '#94a3b8', fontSize: 12 }}>
+                        {s.totalExpenses > 0 ? ((s.totalSalary / s.totalExpenses) * 100).toFixed(0) : 0}%
+                      </td>
+                    </tr>
+                    <tr>
+                      <td style={{ fontWeight: 600 }}>📋 OPEX</td>
+                      <td style={{ textAlign: 'right', fontWeight: 700, fontFamily: 'monospace', fontSize: 13 }}>{formatINR(s.opexTotal)}</td>
+                      <td style={{ textAlign: 'right', color: '#94a3b8', fontSize: 12 }}>
+                        {s.totalExpenses > 0 ? ((s.opexTotal / s.totalExpenses) * 100).toFixed(0) : 0}%
+                      </td>
+                    </tr>
+                    <tr style={{ background: '#fff7ed' }}>
+                      <td style={{ fontWeight: 600 }}>🖥 CAPEX</td>
+                      <td style={{ textAlign: 'right', fontWeight: 700, fontFamily: 'monospace', fontSize: 13 }}>{formatINR(s.capexTotal)}</td>
+                      <td style={{ textAlign: 'right', color: '#94a3b8', fontSize: 12 }}>
+                        {s.totalExpenses > 0 ? ((s.capexTotal / s.totalExpenses) * 100).toFixed(0) : 0}%
+                      </td>
+                    </tr>
+                    <tr style={{ background: '#f8fafc', borderTop: '2px solid #e2e8f0' }}>
+                      <td style={{ fontWeight: 700 }}>Total</td>
+                      <td style={{ textAlign: 'right', fontWeight: 700, fontFamily: 'monospace', fontSize: 13 }}>{formatINR(s.totalExpenses)}</td>
+                      <td />
+                    </tr>
+                  </tbody>
+                </table>
+              )}
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Pipeline */}
         <div className="card">

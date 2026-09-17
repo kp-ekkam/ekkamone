@@ -7,6 +7,15 @@ async function grid(req, res) {
   if (!fy_year) return res.status(400).json({ error: 'fy_year required' });
   const fy = parseInt(fy_year);
 
+  // Calendar year for a given FY month
+  function calYear(month) { return month >= 4 ? fy : fy + 1; }
+  // First day of a month (Date)
+  function monthStart(month) { return new Date(calYear(month), month - 1, 1); }
+  // Last day of a month (Date)
+  function monthEnd(month) { return new Date(calYear(month), month, 0); }
+
+  const FY_MONTHS = [4,5,6,7,8,9,10,11,12,1,2,3];
+
   try {
     const [employees] = await pool.query('SELECT * FROM employees ORDER BY sort_order, name');
     const [salaries] = await pool.query(`
@@ -22,12 +31,37 @@ async function grid(req, res) {
       salaryMap[s.employee_id][s.month] = parseFloat(s.amount);
     }
 
-    const employeeRows = employees.map(e => ({
-      id: e.id, name: e.name, designation: e.designation,
-      role_type: e.role_type, annual_ctc: e.annual_ctc ? parseFloat(e.annual_ctc) : null,
-      join_date: e.join_date, exit_date: e.exit_date, status: e.status,
-      salaries: salaryMap[e.id] || {},
-    }));
+    const employeeRows = employees.map(e => {
+      const ctc = e.annual_ctc ? parseFloat(e.annual_ctc) : null;
+      const monthlyCTC = ctc ? Math.round(ctc / 12) : null;
+      const joined = e.join_date ? new Date(e.join_date) : null;
+      const exited = e.exit_date ? new Date(e.exit_date) : null;
+
+      const actualSalaries = salaryMap[e.id] || {};
+      const computedFlags = {};
+
+      if (monthlyCTC) {
+        for (const month of FY_MONTHS) {
+          if (actualSalaries[month] != null) continue; // already has an actual entry
+          const mStart = monthStart(month);
+          const mEnd   = monthEnd(month);
+          const activeStart = !joined || joined <= mEnd;
+          const activeEnd   = !exited  || exited  >= mStart;
+          if (activeStart && activeEnd) {
+            actualSalaries[month] = monthlyCTC;
+            computedFlags[month]  = true;
+          }
+        }
+      }
+
+      return {
+        id: e.id, name: e.name, designation: e.designation,
+        role_type: e.role_type, annual_ctc: ctc,
+        join_date: e.join_date, exit_date: e.exit_date, status: e.status,
+        salaries: actualSalaries,
+        salaryComputed: computedFlags,
+      };
+    });
 
     const [lineItems] = await pool.query(
       'SELECT * FROM expense_line_items WHERE is_active=1 ORDER BY section, sort_order, name'

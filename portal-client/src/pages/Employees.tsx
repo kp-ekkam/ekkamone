@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import api from '../lib/api'
+import { useAuth } from '../contexts/AuthContext'
 
 interface Employee {
   id: number; name: string; designation: string | null; role_type: string
@@ -12,6 +13,8 @@ const EMPTY = { name: '', designation: '', role_type: 'regular', annual_ctc: '',
 
 export default function Employees() {
   const qc = useQueryClient()
+  const { hasRole } = useAuth()
+  const canSeeCTC = hasRole('admin', 'finance')
   const [showModal, setShowModal] = useState(false)
   const [editing, setEditing] = useState<Employee | null>(null)
   const [form, setForm] = useState(EMPTY)
@@ -75,7 +78,11 @@ export default function Employees() {
           <div className="table-wrap">
             <table>
               <thead>
-                <tr><th>Name</th><th>Designation</th><th>Role Type</th><th style={{ textAlign: 'right' }}>Annual CTC</th><th>Join Date</th><th>Exit Date</th><th>Status</th><th>Actions</th></tr>
+                <tr>
+                  <th>Name</th><th>Designation</th><th>Role Type</th>
+                  {canSeeCTC && <th style={{ textAlign: 'right' }}>Annual CTC</th>}
+                  <th>Join Date</th><th>Exit Date</th><th>Status</th><th>Actions</th>
+                </tr>
               </thead>
               <tbody>
                 {employees.map(emp => (
@@ -83,7 +90,7 @@ export default function Employees() {
                     <td style={{ fontWeight: 600 }}>{emp.name}</td>
                     <td>{emp.designation || '—'}</td>
                     <td><span className="badge badge-neutral" style={{ textTransform: 'capitalize', fontSize: 11 }}>{emp.role_type}</span></td>
-                    <td style={{ textAlign: 'right', fontFamily: 'monospace', fontSize: 13 }}>{emp.annual_ctc ? fmtINR(emp.annual_ctc) : '—'}</td>
+                    {canSeeCTC && <td style={{ textAlign: 'right', fontFamily: 'monospace', fontSize: 13 }}>{emp.annual_ctc ? fmtINR(emp.annual_ctc) : '—'}</td>}
                     <td>{emp.join_date ? new Date(emp.join_date).toLocaleDateString('en-IN') : '—'}</td>
                     <td>{emp.exit_date ? new Date(emp.exit_date).toLocaleDateString('en-IN') : '—'}</td>
                     <td><span className={`badge badge-${emp.status === 'active' ? 'success' : 'neutral'}`}>{emp.status}</span></td>
@@ -123,10 +130,12 @@ export default function Employees() {
                       {ROLE_TYPES.map(r => <option key={r} value={r} style={{ textTransform: 'capitalize' }}>{r}</option>)}
                     </select>
                   </div>
-                  <div className="form-group">
-                    <label>Annual CTC (₹)</label>
-                    <input type="number" value={form.annual_ctc} onChange={e => setForm({...form, annual_ctc: e.target.value})} placeholder="1200000" />
-                  </div>
+                  {canSeeCTC && (
+                    <div className="form-group">
+                      <label>Annual CTC (₹)</label>
+                      <input type="number" value={form.annual_ctc} onChange={e => setForm({...form, annual_ctc: e.target.value})} placeholder="1200000" />
+                    </div>
+                  )}
                 </div>
                 <div className="form-row">
                   <div className="form-group">

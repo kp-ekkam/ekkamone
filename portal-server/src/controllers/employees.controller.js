@@ -3,7 +3,9 @@ const pool = require('../db/pool');
 async function list(req, res) {
   try {
     const [rows] = await pool.query('SELECT * FROM employees ORDER BY sort_order, name');
-    res.json(rows);
+    const canSeeCTC = req.user && ['admin', 'finance'].includes(req.user.role);
+    const result = canSeeCTC ? rows : rows.map(r => ({ ...r, annual_ctc: null }));
+    res.json(result);
   } catch { res.status(500).json({ error: 'Server error' }); }
 }
 

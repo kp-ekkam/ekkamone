@@ -1,14 +1,15 @@
 import { useState, useRef } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import api from '../lib/api'
-import { currentFY } from '../lib/format'
 import { FY_MONTHS, fyYearForMonth, isMonthPast } from '../components/MonthGrid'
 
-const FY_OPTIONS = [2023, 2024, 2025, 2026]
+const FY = 2026
 
 interface Employee {
   id: number; name: string; designation: string | null; role_type: string
-  annual_ctc: number | null; status: string; salaries: Record<number, number>
+  annual_ctc: number | null; status: string
+  salaries: Record<number, number>
+  salaryComputed: Record<number, boolean>
 }
 interface LineItem {
   id: number; name: string; section: string; vendor_name: string | null
@@ -23,8 +24,8 @@ function fmt(v: number | null | undefined) {
   return Number(v).toLocaleString('en-IN', { maximumFractionDigits: 0 })
 }
 
-function EditCell({ value, isSaving, onSave }: {
-  value: number | null; isSaving: boolean; onSave: (v: string) => void
+function EditCell({ value, isSaving, computed, onSave }: {
+  value: number | null; isSaving: boolean; computed?: boolean; onSave: (v: string) => void
 }) {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
@@ -39,8 +40,9 @@ function EditCell({ value, isSaving, onSave }: {
       onKeyDown={e => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') setEditing(false) }} />
   )
   return (
-    <div className="grid-cell" onClick={startEdit}
-      style={{ color: value == null ? '#cbd5e1' : '#1e293b', opacity: isSaving ? 0.5 : 1 }}>
+    <div className="grid-cell" onClick={startEdit} title={computed ? 'Auto-filled from CTC — click to override' : undefined}
+      style={{ color: value == null ? '#cbd5e1' : computed ? '#b45309' : '#1e293b',
+               fontStyle: computed ? 'italic' : undefined, opacity: isSaving ? 0.5 : 1 }}>
       {isSaving ? '…' : value != null ? fmt(value) : <span className="grid-cell-empty">+</span>}
     </div>
   )
@@ -75,7 +77,7 @@ function SubtotalRow({ label, totals, months, colCount }: { label: string; total
 
 export default function Expenses() {
   const qc = useQueryClient()
-  const [fy, setFy] = useState(currentFY())
+  const fy = FY
   const [view, setView] = useState<ViewMode>('actual')
   const [saving, setSaving] = useState<string | null>(null)
   const [showAddItem, setShowAddItem] = useState(false)
@@ -161,12 +163,7 @@ export default function Expenses() {
           <button className={`tab-btn${view === 'budget' ? ' active' : ''}`} onClick={() => setView('budget')}>Budget / Projected</button>
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <div className="filters">
-            <label style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 600 }}>Financial Year</label>
-            <select value={fy} onChange={e => setFy(+e.target.value)}>
-              {FY_OPTIONS.map(y => <option key={y} value={y}>FY {y}–{(y+1).toString().slice(2)}</option>)}
-            </select>
-          </div>
+          <span style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 600 }}>FY 2026–27</span>
           <button className="btn btn-secondary" onClick={() => setShowAddItem(true)}>+ Add Line Item</button>
         </div>
       </div>
@@ -180,7 +177,7 @@ export default function Expenses() {
 
       <div className="card">
         <div className="card-header">
-          <h3>Expense Projection — {view === 'actual' ? 'Actuals' : 'Budget'} — FY {fy}–{(fy+1).toString().slice(2)}</h3>
+          <h3>Expense Projection — {view === 'actual' ? 'Actuals' : 'Budget'} — FY 2026–27</h3>
           <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>✏ Click any cell to edit</span>
         </div>
         <div style={{ padding: 0 }}>
@@ -222,9 +219,11 @@ export default function Expenses() {
                         </td>
                         {FY_MONTHS.map(({ month }) => {
                           const key = `sal-${emp.id}-${month}`
+                          const isComputed = emp.salaryComputed?.[month]
                           return (
                             <td key={month} style={{ padding: 0, background: isCurrentMonth(month) ? '#fef9c3' : undefined }}>
                               <EditCell value={emp.salaries[month] ?? null} isSaving={saving === key}
+                                computed={isComputed}
                                 onSave={v => saveSalary(emp, month, v)} />
                             </td>
                           )

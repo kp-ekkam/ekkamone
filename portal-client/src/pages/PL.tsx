@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import api from '../lib/api'
-import { formatINR, currentFY, monthLabel, MONTH_NAMES } from '../lib/format'
+import { formatINR, monthLabel, MONTH_NAMES } from '../lib/format'
+
+const FY = 2026
 
 function Row({ label, value, bold, indent, muted }: any) {
   return (
@@ -13,7 +15,7 @@ function Row({ label, value, bold, indent, muted }: any) {
 }
 
 export default function PL() {
-  const [fy, setFy] = useState(currentFY())
+  const fy = FY
   const [view, setView] = useState<'full'|'ytd'>('full')
 
   const { data, isLoading } = useQuery({
@@ -27,9 +29,7 @@ export default function PL() {
   return (
     <div>
       <div className="filters mb-4">
-        <select value={fy} onChange={e=>setFy(+e.target.value)}>
-          {[2023,2024,2025,2026].map(y=><option key={y} value={y}>FY {y}–{(y+1).toString().slice(2)}</option>)}
-        </select>
+        <span style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 600 }}>FY 2026–27</span>
         <select value={view} onChange={e=>setView(e.target.value as any)}>
           <option value="full">Full FY (Actuals + Projections)</option>
           <option value="ytd">Year to Date</option>

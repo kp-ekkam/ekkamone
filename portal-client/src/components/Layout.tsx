@@ -89,7 +89,7 @@ export default function Layout() {
         <div className="topbar">
           <h2>{active?.label ?? 'EkkamOne'}</h2>
           <div className="topbar-right">
-            <span className="text-muted text-sm">FY 2025–26</span>
+            <span className="text-muted text-sm">FY 2026–27</span>
           </div>
         </div>
         <main className="page">

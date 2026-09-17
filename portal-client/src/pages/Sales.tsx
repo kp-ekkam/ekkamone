@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import api from '../lib/api'
-import { formatINR, currentFY } from '../lib/format'
+import { formatINR } from '../lib/format'
+
+const FY = 2026
 import { TrendingUp, Users, Target, Award } from 'lucide-react'
 
 const STAGES = [
@@ -75,7 +77,7 @@ const EMPTY_FORM = {
 
 export default function Sales() {
   const qc = useQueryClient()
-  const [fy, setFy] = useState(currentFY())
+  const fy = FY
   const [tab, setTab] = useState<'pipeline' | 'leaderboard' | 'funnel'>('pipeline')
   const [showModal, setShowModal] = useState(false)
   const [editing, setEditing] = useState<Project | null>(null)
@@ -196,15 +198,7 @@ export default function Sales() {
           </div>
         )}
         {tab === 'leaderboard' && (
-          <div style={{ display: 'flex', gap: 4 }}>
-            {[2023,2024,2025,2026].map(y => (
-              <button key={y} onClick={() => setFy(y)} style={{
-                padding: '4px 12px', fontSize: 12, borderRadius: 6, cursor: 'pointer', fontWeight: 600,
-                border: y === fy ? '2px solid #2563eb' : '1.5px solid #e2e8f0',
-                background: y === fy ? '#eff6ff' : '#fff', color: y === fy ? '#2563eb' : '#64748b',
-              }}>FY {y}–{(y+1).toString().slice(2)}</button>
-            ))}
-          </div>
+          <span style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 600 }}>FY 2026–27</span>
         )}
       </div>
 

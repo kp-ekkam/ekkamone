@@ -1,10 +1,9 @@
 import { useState, useRef } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import api from '../lib/api'
-import { currentFY } from '../lib/format'
 import { FY_MONTHS, fyYearForMonth, isMonthPast } from '../components/MonthGrid'
 
-const FY_OPTIONS = [2023, 2024, 2025, 2026]
+const FY = 2026
 
 interface Project {
   id: number
@@ -15,6 +14,7 @@ interface Project {
   stage: string
   tcv: number | null
   months: Record<number, { actual: number | null; projected: number | null }>
+  computed: Record<number, boolean>
 }
 
 function fmt(v: number | null | undefined) {
@@ -22,8 +22,8 @@ function fmt(v: number | null | undefined) {
   return Number(v).toLocaleString('en-IN', { maximumFractionDigits: 0 })
 }
 
-function EditCell({ value, isActual, isSaving, onSave }: {
-  value: number | null; isActual: boolean; isSaving: boolean; onSave: (v: string) => void
+function EditCell({ value, isActual, isSaving, computed, onSave }: {
+  value: number | null; isActual: boolean; isSaving: boolean; computed?: boolean; onSave: (v: string) => void
 }) {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
@@ -43,14 +43,15 @@ function EditCell({ value, isActual, isSaving, onSave }: {
       onKeyDown={e => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') setEditing(false) }} />
   )
 
+  const cellColor = value == null ? '#cbd5e1'
+    : isActual ? '#1e293b'
+    : computed  ? '#b45309'
+    : '#2563eb'
+
   return (
     <div className="grid-cell" onClick={startEdit}
-      title={isActual ? 'Actual' : 'Projected — click to edit'}
-      style={{
-        color: value == null ? '#cbd5e1' : isActual ? '#1e293b' : '#2563eb',
-        fontStyle: !isActual && value != null ? 'italic' : undefined,
-        opacity: isSaving ? 0.5 : 1,
-      }}>
+      title={isActual ? 'Actual' : computed ? 'Auto-filled from ACV — click to override' : 'Projected — click to edit'}
+      style={{ color: cellColor, fontStyle: (!isActual && value != null) ? 'italic' : undefined, opacity: isSaving ? 0.5 : 1 }}>
       {isSaving ? '…' : value != null ? fmt(value) : <span className="grid-cell-empty">+</span>}
     </div>
   )
@@ -58,7 +59,7 @@ function EditCell({ value, isActual, isSaving, onSave }: {
 
 export default function Revenue() {
   const qc = useQueryClient()
-  const [fy, setFy] = useState(currentFY())
+  const fy = FY
   const [saving, setSaving] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -108,12 +109,7 @@ export default function Revenue() {
   return (
     <div>
       <div className="flex items-center justify-between mb-4">
-        <div className="filters">
-          <label style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 600 }}>Financial Year</label>
-          <select value={fy} onChange={e => setFy(+e.target.value)}>
-            {FY_OPTIONS.map(y => <option key={y} value={y}>FY {y}–{(y+1).toString().slice(2)}</option>)}
-          </select>
-        </div>
+        <span style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 600 }}>FY 2026–27</span>
         <a href="/projects" className="btn btn-primary" style={{ textDecoration: 'none' }}>+ Add Project</a>
       </div>
 
@@ -142,7 +138,7 @@ export default function Revenue() {
 
       <div className="card">
         <div className="card-header">
-          <h3>Revenue Projection — FY {fy}–{(fy+1).toString().slice(2)}</h3>
+          <h3>Revenue Projection — FY 2026–27</h3>
         </div>
         <div style={{ padding: 0 }}>
           {error && <div className="error-msg" style={{ margin: 8 }}>{error}</div>}
@@ -190,11 +186,12 @@ export default function Revenue() {
                           const isPast = isMonthPast(month, fy)
                           const value  = cell?.actual ?? cell?.projected ?? null
                           const isActual = cell?.actual != null || isPast
+                          const isComputed = !!(proj.computed?.[month])
                           const key = `${proj.id}-${month}`
                           return (
                             <td key={month} style={{ padding: 0, background: isCurrentMonth(month) ? '#eff6ff' : undefined }}>
                               <EditCell value={value} isActual={isActual} isSaving={saving === key}
-                                onSave={v => handleSave(proj, month, v)} />
+                                computed={isComputed} onSave={v => handleSave(proj, month, v)} />
                             </td>
                           )
                         })}
