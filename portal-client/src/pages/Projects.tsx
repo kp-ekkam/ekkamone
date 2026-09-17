@@ -8,12 +8,19 @@ interface Project {
   id: number; customer_id: number; customer_name: string
   name: string; revenue_type: string | null; project_type: string | null
   revenue_type_id: number | null; project_type_id: number | null
+  cloud_provider: string | null
   stage: string; tcv: number | null; start_date: string | null; end_date: string | null; notes: string | null
 }
 interface Lookup { id: number; name: string }
 interface Lookups { revenue_types: Lookup[]; project_types: Lookup[]; customers: Lookup[] }
 
-const EMPTY = { customer_id: '', name: '', revenue_type_id: '', project_type_id: '', stage: 'prospect', tcv: '', start_date: '', end_date: '', notes: '' }
+const CLOUD_PROVIDERS = ['AWS', 'Azure', 'GCP', 'Multi-Cloud', 'Other']
+
+const CLOUD_ICON: Record<string, string> = {
+  AWS: '🟠', Azure: '🔵', GCP: '🟢', 'Multi-Cloud': '🌐', Other: '☁️',
+}
+
+const EMPTY = { customer_id: '', name: '', revenue_type_id: '', project_type_id: '', cloud_provider: '', stage: 'prospect', tcv: '', start_date: '', end_date: '', notes: '' }
 
 export default function Projects() {
   const qc = useQueryClient()
@@ -44,6 +51,7 @@ export default function Projects() {
       customer_id: String(p.customer_id), name: p.name,
       revenue_type_id: p.revenue_type_id ? String(p.revenue_type_id) : '',
       project_type_id: p.project_type_id ? String(p.project_type_id) : '',
+      cloud_provider: p.cloud_provider || '',
       stage: p.stage, tcv: p.tcv ? String(p.tcv) : '',
       start_date: p.start_date?.slice(0,10) || '', end_date: p.end_date?.slice(0,10) || '',
       notes: p.notes || '',
@@ -119,7 +127,7 @@ export default function Projects() {
           <div className="table-wrap">
             <table>
               <thead>
-                <tr><th>Customer</th><th>Project Name</th><th>Revenue Type</th><th>Project Type</th><th>Stage</th><th style={{ textAlign: 'right' }}>TCV</th><th>Actions</th></tr>
+                <tr><th>Customer</th><th>Project Name</th><th>Revenue Type</th><th>Project Type</th><th>Cloud</th><th>Stage</th><th style={{ textAlign: 'right' }}>TCV</th><th>Actions</th></tr>
               </thead>
               <tbody>
                 {filtered.map(p => (
@@ -128,6 +136,11 @@ export default function Projects() {
                     <td>{p.name}</td>
                     <td>{p.revenue_type || '—'}</td>
                     <td>{p.project_type || '—'}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      {p.cloud_provider
+                        ? <span title={p.cloud_provider}>{CLOUD_ICON[p.cloud_provider] ?? '☁️'} {p.cloud_provider}</span>
+                        : <span style={{ color: '#94a3b8' }}>—</span>}
+                    </td>
                     <td><span className={`badge badge-${p.stage === 'customer' ? 'success' : 'warning'}`}>{p.stage === 'customer' ? 'Customer' : 'Prospect'}</span></td>
                     <td style={{ textAlign: 'right', fontFamily: 'monospace', fontSize: 13 }}>{p.tcv ? fmtINR(parseFloat(String(p.tcv))) : '—'}</td>
                     <td>
@@ -188,12 +201,23 @@ export default function Projects() {
                 </div>
                 <div className="form-row">
                   <div className="form-group">
+                    <label>Cloud Provider</label>
+                    <select value={form.cloud_provider} onChange={e => setForm({...form, cloud_provider: e.target.value})}>
+                      <option value="">— Not specified —</option>
+                      {CLOUD_PROVIDERS.map(cp => (
+                        <option key={cp} value={cp}>{CLOUD_ICON[cp]} {cp}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="form-group">
                     <label>Stage</label>
                     <select value={form.stage} onChange={e => setForm({...form, stage: e.target.value})}>
                       <option value="prospect">Prospect</option>
                       <option value="customer">Customer</option>
                     </select>
                   </div>
+                </div>
+                <div className="form-row">
                   <div className="form-group">
                     <label>TCV (₹)</label>
                     <input type="number" value={form.tcv} onChange={e => setForm({...form, tcv: e.target.value})} placeholder="5000000" />

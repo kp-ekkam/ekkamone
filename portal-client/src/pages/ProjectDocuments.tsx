@@ -7,9 +7,13 @@ import { ArrowLeft, FileText, FileCheck, Receipt, CreditCard, Plus, Pencil, Tras
 // ── types ──────────────────────────────────────────────────────────────────
 
 interface Summary {
-  project: { id: number; name: string; customer_name: string; tcv: number|null; stage: string }
+  project: { id: number; name: string; customer_name: string; tcv: number|null; stage: string; cloud_provider: string|null }
   proposalCount: number; sowCount: number; invoiceCount: number
   invoiced: number; collected: number; outstanding: number
+}
+
+const CLOUD_ICON: Record<string, string> = {
+  AWS: '🟠', Azure: '🔵', GCP: '🟢', 'Multi-Cloud': '🌐', Other: '☁️',
 }
 interface Proposal { id: number; title: string; proposal_date: string|null; amount: number|null; status: string; notes: string|null; created_by_name: string|null }
 interface SOW      { id: number; title: string; proposal_id: number|null; proposal_title: string|null; contract_date: string|null; contract_value: number|null; signed_date: string|null; status: string; notes: string|null }
@@ -598,7 +602,17 @@ export default function ProjectDocuments() {
             <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
               <div>
                 <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>{proj.name}</h3>
-                <p style={{ margin: '4px 0 0', color: 'var(--text-muted)', fontSize: 13 }}>{proj.customer_name}</p>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 4, flexWrap: 'wrap' }}>
+                  <span style={{ color: 'var(--text-muted)', fontSize: 13 }}>{proj.customer_name}</span>
+                  {proj.cloud_provider && (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 600,
+                      padding: '2px 10px', borderRadius: 20,
+                      background: { AWS: '#FF9900', Azure: '#0078D4', GCP: '#34A853', 'Multi-Cloud': '#6366f1', Other: '#94a3b8' }[proj.cloud_provider] + '20',
+                      color: { AWS: '#b45309', Azure: '#1d4ed8', GCP: '#15803d', 'Multi-Cloud': '#4338ca', Other: '#64748b' }[proj.cloud_provider] }}>
+                      {CLOUD_ICON[proj.cloud_provider] ?? '☁️'} {proj.cloud_provider}
+                    </span>
+                  )}
+                </div>
               </div>
               <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap' }}>
                 <div style={{ textAlign: 'right' }}>

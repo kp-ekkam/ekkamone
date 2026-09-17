@@ -29,7 +29,7 @@ async function list(req, res) {
 
 async function create(req, res) {
   const {
-    customer_id, name, revenue_type_id, project_type_id,
+    customer_id, name, revenue_type_id, project_type_id, cloud_provider,
     pipeline_stage, stage, tcv, start_date, end_date, notes,
     account_owner_id, sourced_by_id, deal_source, probability, close_date,
   } = req.body;
@@ -41,11 +41,11 @@ async function create(req, res) {
   try {
     const [r] = await pool.query(
       `INSERT INTO projects
-         (customer_id, name, revenue_type_id, project_type_id, stage, pipeline_stage,
+         (customer_id, name, revenue_type_id, project_type_id, cloud_provider, stage, pipeline_stage,
           tcv, start_date, end_date, notes,
           account_owner_id, sourced_by_id, deal_source, probability, close_date)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-      [customer_id, name, revenue_type_id||null, project_type_id||null,
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      [customer_id, name, revenue_type_id||null, project_type_id||null, cloud_provider||null,
        derivedStage, ps,
        tcv||null, start_date||null, end_date||null, notes||null,
        account_owner_id||null, sourced_by_id||null, deal_source||null,
@@ -58,7 +58,7 @@ async function create(req, res) {
 
 async function update(req, res) {
   const {
-    customer_id, name, revenue_type_id, project_type_id,
+    customer_id, name, revenue_type_id, project_type_id, cloud_provider,
     pipeline_stage, stage, tcv, start_date, end_date, notes,
     account_owner_id, sourced_by_id, deal_source, probability, close_date, lost_reason,
   } = req.body;
@@ -77,6 +77,7 @@ async function update(req, res) {
          name             = COALESCE(?, name),
          revenue_type_id  = ?,
          project_type_id  = ?,
+         cloud_provider   = ?,
          pipeline_stage   = ?,
          stage            = ?,
          tcv              = ?,
@@ -91,6 +92,7 @@ async function update(req, res) {
          lost_reason      = ?
        WHERE id = ?`,
       [customer_id||null, name||null, revenue_type_id||null, project_type_id||null,
+       cloud_provider||null,
        ps, derivedStage, tcv||null, start_date||null, end_date||null, notes||null,
        account_owner_id||null, sourced_by_id||null, deal_source||null,
        probability??null, close_date||null, lost_reason||null,
