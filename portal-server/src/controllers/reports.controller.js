@@ -115,11 +115,13 @@ async function kpis(req, res) {
     const totalExpenses  = totalSalary + opexTotal + capexTotal;
     const netProfit      = totalRevenue - totalExpenses;
 
-    // Project stats
-    const projectIds   = [...new Set(revenueRows.map(r => r.project_id))];
-    const [allProjects] = await pool.query('SELECT stage FROM projects');
-    const customerCount = allProjects.filter(p => p.stage === 'customer').length;
+    // Project stats — also compute won TCV directly from projects table
+    const [allProjects] = await pool.query('SELECT stage, tcv FROM projects');
+    const customerCount = allProjects.filter(p => p.stage === 'won').length;
     const prospectCount = allProjects.filter(p => p.stage === 'prospect').length;
+    const wonCount      = allProjects.filter(p => p.stage === 'won').length;
+    const wonTCV        = allProjects.filter(p => p.stage === 'won').reduce((s, p) => s + (parseFloat(p.tcv) || 0), 0);
+    const pipelineTCV   = allProjects.filter(p => p.stage !== 'lost').reduce((s, p) => s + (parseFloat(p.tcv) || 0), 0);
 
     res.json({
       fy_year: fy,
@@ -134,6 +136,9 @@ async function kpis(req, res) {
         netMarginPct: totalRevenue > 0 ? ((netProfit / totalRevenue) * 100).toFixed(1) : 0,
         customerCount,
         prospectCount,
+        wonCount,
+        wonTCV,
+        pipelineTCV,
         activeEmployees: empCount[0].cnt,
       },
       monthlyRevenue: monthlyRev,
@@ -147,4 +152,27 @@ async function kpis(req, res) {
   }
 }
 
-module.exports = { kpis };
+async function leadSources(req, res) {
+  try {
+    const [rows] = await pool.query(`
+      SELECT
+        COALESCE(deal_source, 'Unspecified') AS source,
+        COUNT(*)                              AS total_count,
+        SUM(stage = 'won')                    AS won_count,
+        SUM(stage = 'lost')                   AS lost_count,
+        SUM(stage = 'prospect')               AS prospect_count,
+        ROUND(SUM(stage = 'won') / NULLIF(COUNT(*), 0) * 100, 1) AS win_ratio,
+        COALESCE(SUM(CASE WHEN stage = 'won' THEN tcv ELSE 0 END), 0) AS won_revenue,
+        COALESCE(SUM(tcv), 0)                 AS total_pipeline
+      FROM projects
+      GROUP BY COALESCE(deal_source, 'Unspecified')
+      ORDER BY total_count DESC
+    `);
+    res.json(rows);
+  } catch (err) {
+    console.error('Lead sources error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+}
+
+module.exports = { kpis, leadSources };

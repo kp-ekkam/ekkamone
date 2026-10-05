@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import api from '../lib/api'
 import { useAuth } from '../contexts/AuthContext'
@@ -7,6 +7,8 @@ interface Employee {
   id: number; name: string; designation: string | null; role_type: string
   annual_ctc: number | null; join_date: string | null; exit_date: string | null; status: string
 }
+
+type SortDir = 'asc' | 'desc'
 
 const ROLE_TYPES = ['regular', 'consultant', 'part-time', 'intern', 'contract']
 const EMPTY = { name: '', designation: '', role_type: 'regular', annual_ctc: '', join_date: '', exit_date: '', status: 'active', sort_order: '0' }
@@ -20,11 +22,49 @@ export default function Employees() {
   const [form, setForm] = useState(EMPTY)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [search, setSearch] = useState('')
+  const [sortCol, setSortCol] = useState<string | null>(null)
+  const [sortDir, setSortDir] = useState<SortDir>('asc')
 
   const { data: employees = [], isLoading } = useQuery<Employee[]>({
     queryKey: ['employees'],
     queryFn: () => api.get('/employees').then(r => r.data),
   })
+
+  function toggleSort(col: string) {
+    if (sortCol === col) setSortDir(d => d === 'asc' ? 'desc' : 'asc')
+    else { setSortCol(col); setSortDir('asc') }
+  }
+
+  const SortTh = ({ col, children, style }: { col: string; children: React.ReactNode; style?: React.CSSProperties }) => (
+    <th style={{ cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap', ...style }}
+        onClick={() => toggleSort(col)}>
+      {children}{' '}
+      <span style={{ opacity: sortCol === col ? 1 : 0.2, fontSize: 10 }}>
+        {sortCol === col ? (sortDir === 'asc' ? '▲' : '▼') : '▲▼'}
+      </span>
+    </th>
+  )
+
+  const visible = useMemo(() => {
+    const q = search.toLowerCase()
+    let rows = q
+      ? employees.filter(e =>
+          e.name.toLowerCase().includes(q) ||
+          (e.designation || '').toLowerCase().includes(q) ||
+          e.role_type.toLowerCase().includes(q)
+        )
+      : employees
+
+    if (sortCol) {
+      rows = [...rows].sort((a: any, b: any) => {
+        const av = a[sortCol] ?? '', bv = b[sortCol] ?? ''
+        const cmp = typeof av === 'number' ? av - bv : String(av).localeCompare(String(bv))
+        return sortDir === 'asc' ? cmp : -cmp
+      })
+    }
+    return rows
+  }, [employees, search, sortCol, sortDir])
 
   function openAdd() { setEditing(null); setForm(EMPTY); setError(''); setShowModal(true) }
   function openEdit(e: Employee) {
@@ -69,8 +109,15 @@ export default function Employees() {
 
       <div className="card">
         <div className="card-header">
-          <h3>Employee Master</h3>
-          <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Monthly salaries are entered on the Expenses screen</span>
+          <div>
+            <h3>Employee Master ({visible.length})</h3>
+            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Monthly salaries are entered on the Expenses screen</span>
+          </div>
+          <input
+            value={search} onChange={e => setSearch(e.target.value)}
+            placeholder="Search name, designation…"
+            style={{ width: 240, padding: '6px 10px', borderRadius: 6, border: '1px solid var(--border)', fontSize: 13, background: 'var(--bg)', color: 'var(--text)' }}
+          />
         </div>
         {isLoading ? <div className="empty">Loading…</div> : employees.length === 0 ? (
           <div className="empty"><p>No employees yet.</p></div>
@@ -79,14 +126,21 @@ export default function Employees() {
             <table>
               <thead>
                 <tr>
-                  <th>Name</th><th>Designation</th><th>Role Type</th>
-                  {canSeeCTC && <th style={{ textAlign: 'right' }}>Annual CTC</th>}
-                  <th>Join Date</th><th>Exit Date</th><th>Status</th><th>Actions</th>
+                  <SortTh col="id" style={{ width: 56 }}>ID</SortTh>
+                  <SortTh col="name">Name</SortTh>
+                  <SortTh col="designation">Designation</SortTh>
+                  <SortTh col="role_type">Role Type</SortTh>
+                  {canSeeCTC && <SortTh col="annual_ctc" style={{ textAlign: 'right' }}>Annual CTC</SortTh>}
+                  <SortTh col="join_date">Join Date</SortTh>
+                  <SortTh col="exit_date">Exit Date</SortTh>
+                  <SortTh col="status">Status</SortTh>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {employees.map(emp => (
+                {visible.map(emp => (
                   <tr key={emp.id}>
+                    <td style={{ color: '#94a3b8', fontSize: 12, fontFamily: 'monospace' }}>{emp.id}</td>
                     <td style={{ fontWeight: 600 }}>{emp.name}</td>
                     <td>{emp.designation || '—'}</td>
                     <td><span className="badge badge-neutral" style={{ textTransform: 'capitalize', fontSize: 11 }}>{emp.role_type}</span></td>
@@ -107,7 +161,7 @@ export default function Employees() {
         <div className="modal-overlay" onClick={() => setShowModal(false)}>
           <div className="modal" onClick={e => e.stopPropagation()}>
             <div className="modal-header">
-              <h3>{editing ? 'Edit Employee' : 'Add Employee'}</h3>
+              <h3>{editing ? `Edit Employee #${editing.id}` : 'Add Employee'}</h3>
               <button className="modal-close" onClick={() => setShowModal(false)}>×</button>
             </div>
             <form onSubmit={handleSubmit}>

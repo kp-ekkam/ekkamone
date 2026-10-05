@@ -1,5 +1,16 @@
 const pool = require('../db/pool');
 
+// Loaded from DB; used as in-memory cache after first getLookups call
+let _validStages = ['prospect', 'won', 'lost'];
+
+async function getValidStages() {
+  try {
+    const [rows] = await pool.query('SELECT code FROM project_stages ORDER BY sort_order');
+    if (rows.length) _validStages = rows.map(r => r.code);
+  } catch { /* use default */ }
+  return _validStages;
+}
+
 const PROJECT_SELECT = `
   SELECT p.*,
          c.name  AS customer_name,
@@ -30,24 +41,27 @@ async function list(req, res) {
 async function create(req, res) {
   const {
     customer_id, name, revenue_type_id, project_type_id, cloud_provider,
-    pipeline_stage, stage, tcv, start_date, end_date, notes,
+    funding_tags, distributor,
+    stage, tcv, start_date, end_date, notes, lead_gen_date,
     account_owner_id, sourced_by_id, deal_source, probability, close_date,
   } = req.body;
   if (!customer_id || !name) return res.status(400).json({ error: 'customer_id and name are required' });
 
-  const ps = pipeline_stage || (stage === 'customer' ? 'won' : 'prospect');
-  const derivedStage = ps === 'won' ? 'customer' : 'prospect';
+  const validStages = await getValidStages();
+  const finalStage = validStages.includes(stage) ? stage : 'prospect';
 
   try {
     const [r] = await pool.query(
       `INSERT INTO projects
-         (customer_id, name, revenue_type_id, project_type_id, cloud_provider, stage, pipeline_stage,
-          tcv, start_date, end_date, notes,
+         (customer_id, name, revenue_type_id, project_type_id, cloud_provider,
+          funding_tags, distributor,
+          stage, tcv, start_date, end_date, notes, lead_gen_date,
           account_owner_id, sourced_by_id, deal_source, probability, close_date)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       [customer_id, name, revenue_type_id||null, project_type_id||null, cloud_provider||null,
-       derivedStage, ps,
-       tcv||null, start_date||null, end_date||null, notes||null,
+       funding_tags||null, distributor||null,
+       finalStage,
+       tcv||null, start_date||null, end_date||null, notes||null, lead_gen_date||null,
        account_owner_id||null, sourced_by_id||null, deal_source||null,
        probability??null, close_date||null]
     );
@@ -59,17 +73,18 @@ async function create(req, res) {
 async function update(req, res) {
   const {
     customer_id, name, revenue_type_id, project_type_id, cloud_provider,
-    pipeline_stage, stage, tcv, start_date, end_date, notes,
+    funding_tags, distributor,
+    stage, tcv, start_date, end_date, notes, lead_gen_date,
     account_owner_id, sourced_by_id, deal_source, probability, close_date, lost_reason,
   } = req.body;
   const id = req.params.id;
 
   try {
-    const [[prev]] = await pool.query('SELECT pipeline_stage FROM projects WHERE id=?', [id]);
+    const [[prev]] = await pool.query('SELECT stage FROM projects WHERE id=?', [id]);
     if (!prev) return res.status(404).json({ error: 'Not found' });
 
-    const ps = pipeline_stage ?? prev.pipeline_stage;
-    const derivedStage = ps === 'won' ? 'customer' : 'prospect';
+    const validStages = await getValidStages();
+    const finalStage = (stage && validStages.includes(stage)) ? stage : prev.stage;
 
     await pool.query(
       `UPDATE projects SET
@@ -78,12 +93,14 @@ async function update(req, res) {
          revenue_type_id  = ?,
          project_type_id  = ?,
          cloud_provider   = ?,
-         pipeline_stage   = ?,
+         funding_tags     = ?,
+         distributor      = ?,
          stage            = ?,
          tcv              = ?,
          start_date       = ?,
          end_date         = ?,
          notes            = ?,
+         lead_gen_date    = ?,
          account_owner_id = ?,
          sourced_by_id    = ?,
          deal_source      = ?,
@@ -93,18 +110,19 @@ async function update(req, res) {
        WHERE id = ?`,
       [customer_id||null, name||null, revenue_type_id||null, project_type_id||null,
        cloud_provider||null,
-       ps, derivedStage, tcv||null, start_date||null, end_date||null, notes||null,
+       funding_tags||null, distributor||null,
+       finalStage,
+       tcv||null, start_date||null, end_date||null, notes||null, lead_gen_date||null,
        account_owner_id||null, sourced_by_id||null, deal_source||null,
        probability??null, close_date||null, lost_reason||null,
        id]
     );
 
-    // Log stage change
-    if (pipeline_stage && pipeline_stage !== prev.pipeline_stage) {
+    if (finalStage !== prev.stage) {
       await pool.query(
         `INSERT INTO deal_stage_history (project_id, from_stage, to_stage, changed_by_id)
          VALUES (?,?,?,?)`,
-        [id, prev.pipeline_stage, pipeline_stage, req.user?.id || null]
+        [id, prev.stage, finalStage, req.user?.id || null]
       );
     }
 
@@ -121,20 +139,24 @@ async function remove(req, res) {
 
 async function getLookups(req, res) {
   try {
-    const [[rts], [pts], [custs], [emps]] = await Promise.all([
+    const [[rts], [pts], [custs], [emps], [stages], [ds]] = await Promise.all([
       pool.query('SELECT * FROM revenue_types ORDER BY sort_order, name'),
       pool.query('SELECT * FROM project_types ORDER BY sort_order, name'),
       pool.query('SELECT id, name FROM customers WHERE status=? ORDER BY name', ['active']),
       pool.query('SELECT id, name FROM employees WHERE status=? ORDER BY name', ['active']),
+      pool.query('SELECT code, label, sort_order FROM project_stages ORDER BY sort_order'),
+      pool.query('SELECT * FROM deal_sources ORDER BY sort_order, name'),
     ]);
-    res.json({ revenue_types: rts, project_types: pts, customers: custs, employees: emps });
+    _validStages = stages.map(s => s.code);
+    res.json({ revenue_types: rts, project_types: pts, customers: custs, employees: emps, project_stages: stages, deal_sources: ds });
   } catch { res.status(500).json({ error: 'Server error' }); }
 }
 
+const LOOKUP_TABLES = { revenue_types: true, project_types: true, deal_sources: true };
+
 async function upsertLookup(req, res) {
   const { table } = req.params;
-  const allowed = { revenue_types: true, project_types: true };
-  if (!allowed[table]) return res.status(400).json({ error: 'Invalid table' });
+  if (!LOOKUP_TABLES[table]) return res.status(400).json({ error: 'Invalid table' });
   const { name } = req.body;
   if (!name) return res.status(400).json({ error: 'name required' });
   try {
@@ -146,8 +168,7 @@ async function upsertLookup(req, res) {
 
 async function deleteLookup(req, res) {
   const { table, id } = req.params;
-  const allowed = { revenue_types: true, project_types: true };
-  if (!allowed[table]) return res.status(400).json({ error: 'Invalid table' });
+  if (!LOOKUP_TABLES[table]) return res.status(400).json({ error: 'Invalid table' });
   try {
     await pool.query(`DELETE FROM ${table} WHERE id=?`, [id]);
     res.json({ ok: true });

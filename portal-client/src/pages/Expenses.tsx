@@ -48,21 +48,23 @@ function EditCell({ value, isSaving, computed, onSave }: {
   )
 }
 
-function SectionHeader({ label, colCount }: { label: string; colCount: number }) {
+function SectionHeader({ label, colCount, wName }: { label: string; colCount: number; wName: number }) {
   return (
     <tr style={{ background: '#e2e8f0' }}>
-      <td colSpan={colCount} style={{ padding: '6px 12px', fontWeight: 700, fontSize: 13, color: '#334155', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+      <td style={{ position: 'sticky', left: 0, zIndex: 2, background: '#e2e8f0', padding: '6px 12px', fontWeight: 700, fontSize: 13, color: '#334155', textTransform: 'uppercase', letterSpacing: '0.05em', minWidth: wName }}>
         {label}
       </td>
+      <td colSpan={colCount - 1} style={{ background: '#e2e8f0' }} />
     </tr>
   )
 }
 
-function SubtotalRow({ label, totals, months, colCount }: { label: string; totals: Record<number, number>; months: typeof FY_MONTHS; colCount: number }) {
+function SubtotalRow({ label, totals, months, wName }: { label: string; totals: Record<number, number>; months: typeof FY_MONTHS; wName: number }) {
   const grand = months.reduce((s, { month }) => s + (totals[month] || 0), 0)
   return (
     <tr style={{ background: '#f1f5f9', borderTop: '2px solid #e2e8f0' }}>
-      <td colSpan={colCount - months.length - 1} style={{ padding: '7px 12px', fontWeight: 700, fontSize: 13, color: '#475569' }}>{label}</td>
+      <td style={{ position: 'sticky', left: 0, zIndex: 2, background: '#f1f5f9', padding: '7px 12px', fontWeight: 700, fontSize: 13, color: '#475569', minWidth: wName }}>{label}</td>
+      <td style={{ background: '#f1f5f9' }} />
       {months.map(({ month }) => (
         <td key={month} style={{ textAlign: 'right', padding: '7px 8px', fontWeight: 700, fontSize: 13, color: totals[month] ? '#1e293b' : '#94a3b8' }}>
           {totals[month] ? fmt(totals[month]) : '—'}
@@ -153,7 +155,8 @@ export default function Expenses() {
   const totalGrand  = totalSalary + totalOPEX + totalCAPEX
 
   const fmtINR = (v: number) => '₹' + v.toLocaleString('en-IN', { maximumFractionDigits: 0 })
-  const COL_COUNT = 5 + FY_MONTHS.length + 1  // label cols + months + total
+  const COL_COUNT = 2 + FY_MONTHS.length + 1  // name + ctc + months + total
+  const W_NAME = 200
 
   return (
     <div>
@@ -186,20 +189,19 @@ export default function Expenses() {
               <table className="month-grid">
                 <thead>
                   <tr>
-                    <th className="row-header" style={{ minWidth: 160 }}>Name</th>
-                    <th style={{ minWidth: 110, textAlign: 'left' }}>Designation</th>
-                    <th style={{ minWidth: 85, textAlign: 'left' }}>Role</th>
-                    <th style={{ minWidth: 80, textAlign: 'left' }}>Vendor</th>
-                    <th style={{ minWidth: 90, textAlign: 'right' }}>Annual CTC</th>
+                    <th style={{ position: 'sticky', left: 0, zIndex: 3, background: '#f8fafc', minWidth: W_NAME, textAlign: 'left' }}>
+                      Name
+                    </th>
+                    <th style={{ minWidth: 82, textAlign: 'right' }}>Annual CTC</th>
                     {FY_MONTHS.map(({ month, label }) => (
-                      <th key={month} style={{ minWidth: 85, textAlign: 'right', background: isCurrentMonth(month) ? '#eff6ff' : undefined }}>{label}</th>
+                      <th key={month} style={{ minWidth: 68, textAlign: 'right', background: isCurrentMonth(month) ? '#eff6ff' : undefined }}>{label}</th>
                     ))}
-                    <th style={{ minWidth: 100, textAlign: 'right', background: '#f8fafc' }}>Total</th>
+                    <th style={{ minWidth: 85, textAlign: 'right', background: '#f8fafc' }}>Total</th>
                   </tr>
                 </thead>
                 <tbody>
                   {/* SALARY SECTION */}
-                  <SectionHeader label="Salary" colCount={COL_COUNT} />
+                  <SectionHeader label="Payroll" colCount={COL_COUNT} wName={W_NAME} />
                   {employees.length === 0 ? (
                     <tr><td colSpan={COL_COUNT} style={{ padding: '10px 12px', color: '#94a3b8', fontSize: 13 }}>
                       No employees yet. <a href="/employees">Add employees →</a>
@@ -207,14 +209,20 @@ export default function Expenses() {
                   ) : employees.map(emp => {
                     const rowTotal = FY_MONTHS.reduce((s, { month }) => s + (emp.salaries[month] || 0), 0)
                     return (
-                      <tr key={emp.id} style={{ background: '#fefce8' }}>
-                        <td className="row-header" style={{ fontWeight: 600, background: '#fefce8' }}>{emp.name}</td>
-                        <td style={{ padding: '6px 8px', fontSize: 12, color: '#64748b' }}>{emp.designation || '—'}</td>
-                        <td style={{ padding: '6px 8px', fontSize: 12 }}>
-                          <span className="badge badge-neutral" style={{ fontSize: 10, textTransform: 'capitalize' }}>{emp.role_type}</span>
+                      <tr key={emp.id}>
+                        <td style={{
+                          position: 'sticky', left: 0, zIndex: 2,
+                          background: '#fefce8', borderRight: '2px solid var(--border)',
+                          padding: '5px 12px', minWidth: W_NAME,
+                        }}>
+                          <div style={{ fontWeight: 600, fontSize: 12.5, color: 'var(--text)' }}>{emp.name}</div>
+                          {(emp.designation || emp.role_type) && (
+                            <div style={{ fontSize: 11, color: '#64748b' }}>
+                              {emp.designation || ''}{emp.designation && emp.role_type ? ' · ' : ''}{emp.role_type}
+                            </div>
+                          )}
                         </td>
-                        <td style={{ padding: '6px 8px', fontSize: 12, color: '#94a3b8' }}>—</td>
-                        <td style={{ textAlign: 'right', padding: '6px 8px', fontSize: 12, color: '#64748b' }}>
+                        <td style={{ textAlign: 'right', padding: '6px 8px', fontSize: 12, color: '#64748b', background: '#fefce8', fontVariantNumeric: 'tabular-nums' }}>
                           {emp.annual_ctc ? fmt(emp.annual_ctc) : '—'}
                         </td>
                         {FY_MONTHS.map(({ month }) => {
@@ -223,8 +231,7 @@ export default function Expenses() {
                           return (
                             <td key={month} style={{ padding: 0, background: isCurrentMonth(month) ? '#fef9c3' : undefined }}>
                               <EditCell value={emp.salaries[month] ?? null} isSaving={saving === key}
-                                computed={isComputed}
-                                onSave={v => saveSalary(emp, month, v)} />
+                                computed={isComputed} onSave={v => saveSalary(emp, month, v)} />
                             </td>
                           )
                         })}
@@ -234,21 +241,25 @@ export default function Expenses() {
                       </tr>
                     )
                   })}
-                  <SubtotalRow label="Salary Total" totals={salaryTotals} months={FY_MONTHS} colCount={COL_COUNT} />
+                  <SubtotalRow label="Payroll Total" totals={salaryTotals} months={FY_MONTHS} wName={W_NAME} />
 
                   {/* OPEX SECTION */}
-                  <SectionHeader label="OPEX" colCount={COL_COUNT} />
+                  <SectionHeader label="OPEX" colCount={COL_COUNT} wName={W_NAME} />
                   {opex.length === 0 ? (
                     <tr><td colSpan={COL_COUNT} style={{ padding: '10px 12px', color: '#94a3b8', fontSize: 13 }}>No OPEX items. Use "+ Add Line Item" to add.</td></tr>
                   ) : opex.map(item => {
                     const rowTotal = FY_MONTHS.reduce((s, { month }) => s + ((view === 'actual' ? item.months[month]?.actual : item.months[month]?.budget) || 0), 0)
                     return (
                       <tr key={item.id}>
-                        <td className="row-header" style={{ fontWeight: 500 }}>{item.name}</td>
-                        <td style={{ padding: '6px 8px', fontSize: 12, color: '#94a3b8' }}>—</td>
-                        <td style={{ padding: '6px 8px' }}></td>
-                        <td style={{ padding: '6px 8px', fontSize: 12, color: '#64748b' }}>{item.vendor_name || '—'}</td>
-                        <td></td>
+                        <td style={{
+                          position: 'sticky', left: 0, zIndex: 2,
+                          background: 'var(--bg)', borderRight: '2px solid var(--border)',
+                          padding: '5px 12px', minWidth: W_NAME,
+                        }}>
+                          <div style={{ fontWeight: 500, fontSize: 12.5, color: 'var(--text)' }}>{item.name}</div>
+                          {item.vendor_name && <div style={{ fontSize: 11, color: '#94a3b8' }}>{item.vendor_name}</div>}
+                        </td>
+                        <td style={{ background: 'var(--bg)' }} />
                         {FY_MONTHS.map(({ month }) => {
                           const cell = item.months[month]
                           const value = view === 'actual' ? cell?.actual ?? null : cell?.budget ?? null
@@ -265,21 +276,25 @@ export default function Expenses() {
                       </tr>
                     )
                   })}
-                  <SubtotalRow label="OPEX Total" totals={opexTotals} months={FY_MONTHS} colCount={COL_COUNT} />
+                  <SubtotalRow label="OPEX Total" totals={opexTotals} months={FY_MONTHS} wName={W_NAME} />
 
                   {/* CAPEX SECTION */}
-                  <SectionHeader label="CAPEX" colCount={COL_COUNT} />
+                  <SectionHeader label="CAPEX" colCount={COL_COUNT} wName={W_NAME} />
                   {capex.length === 0 ? (
                     <tr><td colSpan={COL_COUNT} style={{ padding: '10px 12px', color: '#94a3b8', fontSize: 13 }}>No CAPEX items. Use "+ Add Line Item" (section = capex) to add.</td></tr>
                   ) : capex.map(item => {
                     const rowTotal = FY_MONTHS.reduce((s, { month }) => s + ((view === 'actual' ? item.months[month]?.actual : item.months[month]?.budget) || 0), 0)
                     return (
                       <tr key={item.id} style={{ background: '#fff7ed' }}>
-                        <td className="row-header" style={{ fontWeight: 500, background: '#fff7ed' }}>{item.name}</td>
-                        <td style={{ padding: '6px 8px', fontSize: 12, color: '#94a3b8' }}>—</td>
-                        <td></td>
-                        <td style={{ padding: '6px 8px', fontSize: 12, color: '#64748b' }}>{item.vendor_name || '—'}</td>
-                        <td></td>
+                        <td style={{
+                          position: 'sticky', left: 0, zIndex: 2,
+                          background: '#fff7ed', borderRight: '2px solid var(--border)',
+                          padding: '5px 12px', minWidth: W_NAME,
+                        }}>
+                          <div style={{ fontWeight: 500, fontSize: 12.5, color: 'var(--text)' }}>{item.name}</div>
+                          {item.vendor_name && <div style={{ fontSize: 11, color: '#94a3b8' }}>{item.vendor_name}</div>}
+                        </td>
+                        <td style={{ background: '#fff7ed' }} />
                         {FY_MONTHS.map(({ month }) => {
                           const cell = item.months[month]
                           const value = view === 'actual' ? cell?.actual ?? null : cell?.budget ?? null
@@ -296,11 +311,11 @@ export default function Expenses() {
                       </tr>
                     )
                   })}
-                  <SubtotalRow label="CAPEX Total" totals={capexTotals} months={FY_MONTHS} colCount={COL_COUNT} />
+                  <SubtotalRow label="CAPEX Total" totals={capexTotals} months={FY_MONTHS} wName={W_NAME} />
                 </tbody>
                 <tfoot>
                   <tr style={{ background: '#1e293b', color: '#fff' }}>
-                    <td colSpan={5} className="row-header" style={{ background: '#1e293b', fontWeight: 700, color: '#fff', padding: '10px 12px', fontSize: 14 }}>
+                    <td colSpan={2} style={{ position: 'sticky', left: 0, zIndex: 2, background: '#1e293b', fontWeight: 700, color: '#fff', padding: '10px 12px', fontSize: 14 }}>
                       Total Spend
                     </td>
                     {FY_MONTHS.map(({ month }) => (

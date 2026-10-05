@@ -1,8 +1,13 @@
 const bcrypt = require('bcryptjs');
 const pool = require('../db/pool');
 
-const VALID_ROLES = ['admin', 'finance', 'sales', 'viewer'];
+const BUILTIN_ROLES = ['admin', 'finance', 'sales', 'viewer'];
 const SELECT = 'id, name, email, role, status, created_at';
+
+async function getValidRoles() {
+  const [custom] = await pool.query('SELECT name FROM custom_roles');
+  return [...BUILTIN_ROLES, ...custom.map(r => r.name)];
+}
 
 async function listUsers(req, res) {
   try {
@@ -21,14 +26,15 @@ async function createUser(req, res) {
   if (password.length < 8) {
     return res.status(400).json({ error: 'Password must be at least 8 characters' });
   }
-  if (!VALID_ROLES.includes(role)) {
-    return res.status(400).json({ error: `role must be one of: ${VALID_ROLES.join(', ')}` });
-  }
   // Only admins can create users
   if (req.user.role !== 'admin') {
     return res.status(403).json({ error: 'Forbidden' });
   }
   try {
+    const validRoles = await getValidRoles();
+    if (!validRoles.includes(role)) {
+      return res.status(400).json({ error: `role must be one of: ${validRoles.join(', ')}` });
+    }
     const hash = await bcrypt.hash(password, 12);
     const [result] = await pool.query(
       'INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)',
@@ -54,11 +60,14 @@ async function updateUser(req, res) {
   if (role && req.user.role !== 'admin') {
     return res.status(403).json({ error: 'Only admins can change roles' });
   }
-  if (role && !VALID_ROLES.includes(role)) {
-    return res.status(400).json({ error: `role must be one of: ${VALID_ROLES.join(', ')}` });
-  }
 
   try {
+    if (role) {
+      const validRoles = await getValidRoles();
+      if (!validRoles.includes(role)) {
+        return res.status(400).json({ error: `role must be one of: ${validRoles.join(', ')}` });
+      }
+    }
     const [existing] = await pool.query('SELECT * FROM users WHERE id = ?', [id]);
     if (!existing[0]) return res.status(404).json({ error: 'User not found' });
 

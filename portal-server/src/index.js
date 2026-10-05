@@ -22,6 +22,16 @@ app.use('/api/sales',     require('./routes/sales.routes'));
 app.use('/api/import',    require('./routes/import.routes'));
 app.use('/api/documents', require('./routes/documents.routes'));
 app.use('/api/rbac',      require('./routes/rbac.routes'));
+app.use('/api/settings',        require('./routes/settings.routes'));
+app.use('/api/cloud-accounts',  require('./routes/cloud-accounts.routes'));
+app.use('/api/uploads',         require('./routes/uploads.routes'));
+app.use('/api/delivery',        require('./routes/delivery.routes'));
+
+const path = require('path');
+app.use('/api/uploads/files', require('express').static(
+  path.join(__dirname, '..', 'uploads'),
+  { setHeaders: (res) => res.setHeader('Cache-Control', 'private, max-age=3600') }
+));
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
 

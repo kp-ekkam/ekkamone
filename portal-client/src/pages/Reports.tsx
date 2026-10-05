@@ -1,8 +1,8 @@
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, Legend,
   PieChart, Pie, Cell, ResponsiveContainer, CartesianGrid,
-  LineChart, Line, Area, AreaChart,
 } from 'recharts'
 import api from '../lib/api'
 import { formatINR } from '../lib/format'
@@ -41,8 +41,181 @@ const CustomTooltip = ({ active, payload, label }: any) => {
   )
 }
 
+// ── Lead Sources report ────────────────────────────────────────────────────
+
+interface LeadSourceRow {
+  source: string; total_count: number; won_count: number; lost_count: number
+  prospect_count: number; win_ratio: number; won_revenue: number; total_pipeline: number
+}
+
+// MySQL aggregate functions return strings — coerce everything to numbers
+function normaliseLeadRows(raw: any[]): LeadSourceRow[] {
+  return raw.map(r => ({
+    source:        r.source,
+    total_count:   Number(r.total_count)   || 0,
+    won_count:     Number(r.won_count)     || 0,
+    lost_count:    Number(r.lost_count)    || 0,
+    prospect_count:Number(r.prospect_count)|| 0,
+    win_ratio:     Number(r.win_ratio)     || 0,
+    won_revenue:   Number(r.won_revenue)   || 0,
+    total_pipeline:Number(r.total_pipeline)|| 0,
+  }))
+}
+
+const SOURCE_COLORS = ['#2563eb', '#d97706', '#059669', '#dc2626', '#7c3aed', '#0891b2']
+
+function LeadSourcesReport() {
+  const { data: raw = [], isLoading } = useQuery<any[]>({
+    queryKey: ['lead-sources'],
+    queryFn: () => api.get('/reports/lead-sources').then(r => r.data),
+  })
+
+  const data = normaliseLeadRows(raw)
+
+  // Pie: opportunities count by source
+  const oppPieData = data.map(r => ({ name: r.source, value: r.total_count }))
+
+  // Bar: won revenue by source
+  const revBarData = data.map(r => ({ name: r.source, 'Won Revenue': r.won_revenue }))
+
+  const total       = data.reduce((s, r) => s + r.total_count,  0)
+  const totalWon    = data.reduce((s, r) => s + r.won_count,     0)
+  const totalRev    = data.reduce((s, r) => s + r.won_revenue,   0)
+  const overallRatio = total > 0 ? ((totalWon / total) * 100).toFixed(1) : '0'
+
+  const PieLabel = ({ cx, cy, midAngle, outerRadius, name, value }: any) => {
+    const RADIAN = Math.PI / 180
+    const r = outerRadius + 22
+    const x = cx + r * Math.cos(-midAngle * RADIAN)
+    const y = cy + r * Math.sin(-midAngle * RADIAN)
+    if (value === 0) return null
+    return (
+      <text x={x} y={y} textAnchor={x > cx ? 'start' : 'end'} dominantBaseline="central"
+        style={{ fontSize: 11, fill: '#374151' }}>
+        {name} ({value})
+      </text>
+    )
+  }
+
+  return (
+    <div>
+      {/* Summary stats */}
+      <div className="stat-grid" style={{ gridTemplateColumns: 'repeat(3,1fr)', marginBottom: 20 }}>
+        <div className="stat-card accent">
+          <div className="label">Total Opportunities</div>
+          <div className="value">{total}</div>
+        </div>
+        <div className="stat-card success">
+          <div className="label">Won</div>
+          <div className="value">{totalWon}</div>
+          <div className="sub">{overallRatio}% overall win rate</div>
+        </div>
+        <div className="stat-card">
+          <div className="label">Won Revenue (TCV)</div>
+          <div className="value" style={{ fontSize: 20 }}>{fmt(totalRev)}</div>
+        </div>
+      </div>
+
+      {data.length > 0 && (
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 20 }}>
+
+          {/* Pie: Opportunities by Source */}
+          <div className="chart-card">
+            <h4>Opportunities by Source</h4>
+            <ResponsiveContainer width="100%" height={260}>
+              <PieChart>
+                <Pie data={oppPieData} dataKey="value" nameKey="name"
+                  cx="50%" cy="50%" outerRadius={85} innerRadius={42}
+                  labelLine={false} label={PieLabel}>
+                  {oppPieData.map((_: any, i: number) => (
+                    <Cell key={i} fill={SOURCE_COLORS[i % SOURCE_COLORS.length]} />
+                  ))}
+                </Pie>
+                <Tooltip formatter={(v: any) => [v, 'Opportunities']} />
+              </PieChart>
+            </ResponsiveContainer>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 16px', marginTop: 4 }}>
+              {data.map((r, i) => (
+                <div key={r.source} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
+                  <span style={{ width: 8, height: 8, borderRadius: '50%', background: SOURCE_COLORS[i % SOURCE_COLORS.length], display: 'inline-block', flexShrink: 0 }} />
+                  <span style={{ color: '#374151' }}>{r.source}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Bar: Won Revenue by Source */}
+          <div className="chart-card">
+            <h4>Won Revenue by Source</h4>
+            <ResponsiveContainer width="100%" height={260}>
+              <BarChart data={revBarData} barCategoryGap="40%" layout="vertical">
+                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" horizontal={false} />
+                <XAxis type="number" tickFormatter={fmt} tick={{ fontSize: 10, fill: '#6b7280' }} axisLine={false} tickLine={false} />
+                <YAxis type="category" dataKey="name" tick={{ fontSize: 12, fill: '#374151' }} axisLine={false} tickLine={false} width={90} />
+                <Tooltip formatter={(v: any) => [fmt(v), 'Won Revenue']} />
+                <Bar dataKey="Won Revenue" radius={[0,4,4,0]}>
+                  {revBarData.map((_: any, i: number) => (
+                    <Cell key={i} fill={SOURCE_COLORS[i % SOURCE_COLORS.length]} />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+
+        </div>
+      )}
+
+      {/* Detail table */}
+      <div className="card">
+        <div className="card-header"><h3>Source of Lead — Detail</h3></div>
+        {isLoading ? <div className="empty">Loading…</div> : data.length === 0 ? (
+          <div className="empty">No project data yet.</div>
+        ) : (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Source</th>
+                  <th style={{ textAlign: 'right' }}>Total</th>
+                  <th style={{ textAlign: 'right' }}>Prospects</th>
+                  <th style={{ textAlign: 'right' }}>Won</th>
+                  <th style={{ textAlign: 'right' }}>Lost</th>
+                  <th style={{ textAlign: 'right' }}>Win Rate</th>
+                  <th style={{ textAlign: 'right' }}>Won Revenue</th>
+                  <th style={{ textAlign: 'right' }}>Pipeline TCV</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.map(r => (
+                  <tr key={r.source}>
+                    <td style={{ fontWeight: 600 }}>{r.source}</td>
+                    <td style={{ textAlign: 'right' }}>{r.total_count}</td>
+                    <td style={{ textAlign: 'right', color: '#d97706' }}>{r.prospect_count}</td>
+                    <td style={{ textAlign: 'right', color: '#059669', fontWeight: 600 }}>{r.won_count}</td>
+                    <td style={{ textAlign: 'right', color: '#dc2626' }}>{r.lost_count}</td>
+                    <td style={{ textAlign: 'right' }}>
+                      <span style={{ fontWeight: 600, color: r.win_ratio >= 50 ? '#059669' : r.win_ratio >= 25 ? '#d97706' : '#dc2626' }}>
+                        {r.win_ratio.toFixed(1)}%
+                      </span>
+                    </td>
+                    <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 600 }}>{fmt(r.won_revenue)}</td>
+                    <td style={{ textAlign: 'right', fontFamily: 'monospace', color: '#64748b' }}>{fmt(r.total_pipeline)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ── Main Reports page ──────────────────────────────────────────────────────
+
 export default function Reports() {
   const fy = FY
+  const [activeTab, setActiveTab] = useState<'financials' | 'lead-sources'>('financials')
 
   const { data: kpis, isLoading } = useQuery({
     queryKey: ['kpis', fy],
@@ -82,7 +255,22 @@ export default function Reports() {
 
   return (
     <div>
-      <div style={{ marginBottom: 20 }}>
+      {/* Tab strip */}
+      <div style={{ display: 'flex', borderBottom: '2px solid var(--border)', marginBottom: 20 }}>
+        {([['financials','Financial Reports'],['lead-sources','Lead Sources']] as const).map(([key, label]) => (
+          <button key={key} onClick={() => setActiveTab(key as any)}
+            style={{ padding: '9px 20px', border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: 600, background: 'transparent',
+              borderBottom: activeTab === key ? '2px solid var(--amber)' : '2px solid transparent',
+              color: activeTab === key ? 'var(--amber)' : 'var(--text-muted)', marginBottom: -2 }}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {activeTab === 'lead-sources' && <LeadSourcesReport />}
+
+      {activeTab === 'financials' && <>
+      <div style={{ marginBottom: 16 }}>
         <span style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 600 }}>FY 2026–27</span>
       </div>
 
@@ -95,24 +283,24 @@ export default function Reports() {
           {/* KPI Row */}
           <div className="stat-grid" style={{ gridTemplateColumns: 'repeat(4,1fr)' }}>
             <div className="stat-card accent">
-              <div className="label">Total Revenue</div>
-              <div className="value">{formatINR(s.totalRevenue)}</div>
-              <div className="sub">Actuals + Projected</div>
+              <div className="label">Won Revenue (TCV)</div>
+              <div className="value">{formatINR(s.wonTCV ?? 0)}</div>
+              <div className="sub">{s.wonCount ?? 0} won project{s.wonCount !== 1 ? 's' : ''}</div>
             </div>
-            <div className="stat-card">
+            <div className="stat-card success">
               <div className="label">Actuals YTD</div>
-              <div className="value" style={{ color: 'var(--success)' }}>{formatINR(s.actualsYTD)}</div>
-              <div className="sub">Confirmed revenue</div>
+              <div className="value">{formatINR(s.actualsYTD)}</div>
+              <div className="sub">Confirmed via revenue entries</div>
             </div>
             <div className="stat-card">
               <div className="label">Total Expenses</div>
               <div className="value">{formatINR(s.totalExpenses)}</div>
               <div className="sub">Payroll + OPEX + CAPEX</div>
             </div>
-            <div className={`stat-card ${s.netProfit >= 0 ? 'success' : 'warning'}`}>
-              <div className="label">Net Profit</div>
-              <div className="value">{formatINR(s.netProfit)}</div>
-              <div className="sub">{s.netMarginPct}% net margin</div>
+            <div className={`stat-card ${(s.wonTCV ?? 0) - s.totalExpenses >= 0 ? 'success' : 'warning'}`}>
+              <div className="label">Net Profit (Est.)</div>
+              <div className="value">{formatINR((s.wonTCV ?? 0) - s.totalExpenses)}</div>
+              <div className="sub">{(s.wonTCV ?? 0) > 0 ? ((((s.wonTCV ?? 0) - s.totalExpenses) / (s.wonTCV ?? 1)) * 100).toFixed(1) + '% margin' : '—'}</div>
             </div>
           </div>
 
@@ -120,8 +308,8 @@ export default function Reports() {
             <div className="stat-card">
               <div className="label">Gross Margin</div>
               <div className="value" style={{ fontSize: 22 }}>
-                {s.totalRevenue > 0
-                  ? ((( s.totalRevenue - s.totalSalary) / s.totalRevenue) * 100).toFixed(1) + '%'
+                {(s.wonTCV ?? 0) > 0
+                  ? (((s.wonTCV - s.totalSalary) / s.wonTCV) * 100).toFixed(1) + '%'
                   : '—'}
               </div>
               <div className="sub">After payroll costs</div>
@@ -129,19 +317,19 @@ export default function Reports() {
             <div className="stat-card">
               <div className="label">Total Payroll</div>
               <div className="value" style={{ fontSize: 22 }}>{formatINR(s.totalSalary)}</div>
-              <div className="sub">{s.totalRevenue > 0 ? ((s.totalSalary/s.totalRevenue)*100).toFixed(0) : 0}% of revenue</div>
+              <div className="sub">{(s.wonTCV ?? 0) > 0 ? ((s.totalSalary / (s.wonTCV ?? 1)) * 100).toFixed(0) : 0}% of won revenue</div>
             </div>
             <div className="stat-card">
               <div className="label">Rev / Employee</div>
               <div className="value" style={{ fontSize: 22 }}>
-                {s.activeEmployees > 0 ? formatINR(Math.round(s.totalRevenue / s.activeEmployees)) : '—'}
+                {s.activeEmployees > 0 && (s.wonTCV ?? 0) > 0 ? formatINR(Math.round((s.wonTCV ?? 0) / s.activeEmployees)) : '—'}
               </div>
               <div className="sub">{s.activeEmployees} active employees</div>
             </div>
             <div className="stat-card">
-              <div className="label">Pipeline</div>
-              <div className="value" style={{ fontSize: 22 }}>{s.customerCount} / {s.prospectCount}</div>
-              <div className="sub">Customers / Prospects</div>
+              <div className="label">Pipeline TCV</div>
+              <div className="value" style={{ fontSize: 22 }}>{formatINR(s.pipelineTCV ?? 0)}</div>
+              <div className="sub">{s.prospectCount ?? 0} prospects</div>
             </div>
           </div>
 
@@ -265,6 +453,7 @@ export default function Reports() {
           </div>
         </>
       )}
+      </>}
     </div>
   )
 }

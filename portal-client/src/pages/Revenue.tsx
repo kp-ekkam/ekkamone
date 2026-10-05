@@ -106,6 +106,9 @@ export default function Revenue() {
   const grandTotal = Object.values(colTotals).reduce((s, v) => s + v, 0)
   const fmtINR = (v: number) => '₹' + v.toLocaleString('en-IN', { maximumFractionDigits: 0 })
 
+  // Sticky column widths
+  const W_NAME = 220  // Customer + Project combined cell
+
   return (
     <div>
       <div className="flex items-center justify-between mb-4">
@@ -131,7 +134,8 @@ export default function Revenue() {
       <div className="grid-legend mb-4">
         <span><span className="dot" style={{ background: '#1e293b' }} /> Actual</span>
         <span><span className="dot" style={{ background: '#2563eb' }} /> <em>Projected</em></span>
-        <span><span className="badge badge-success" style={{ fontSize: 10 }}>Customer</span></span>
+        <span><span className="dot" style={{ background: '#b45309' }} /> <em>Auto-distributed</em></span>
+        <span><span className="badge badge-success" style={{ fontSize: 10 }}>Won</span></span>
         <span><span className="badge badge-warning" style={{ fontSize: 10 }}>Prospect</span></span>
         <span style={{ color: '#f59e0b' }}>✏ Click any cell to edit</span>
       </div>
@@ -149,18 +153,17 @@ export default function Revenue() {
               <table className="month-grid">
                 <thead>
                   <tr>
-                    <th className="row-header" style={{ minWidth: 140 }}>Customer</th>
-                    <th style={{ minWidth: 150, textAlign: 'left' }}>Project</th>
-                    <th style={{ minWidth: 80, textAlign: 'left' }}>Rev Type</th>
-                    <th style={{ minWidth: 130, textAlign: 'left' }}>Project Type</th>
-                    <th style={{ minWidth: 80, textAlign: 'left' }}>Stage</th>
-                    <th style={{ minWidth: 90, textAlign: 'right' }}>TCV</th>
+                    <th style={{ position: 'sticky', left: 0, zIndex: 3, background: '#f8fafc', minWidth: W_NAME, textAlign: 'left' }}>
+                      Customer / Project
+                    </th>
+                    <th style={{ minWidth: 62, textAlign: 'center' }}>Stage</th>
+                    <th style={{ minWidth: 82, textAlign: 'right' }}>TCV</th>
                     {FY_MONTHS.map(({ month, label }) => (
-                      <th key={month} style={{ minWidth: 85, textAlign: 'right', background: isCurrentMonth(month) ? '#eff6ff' : undefined }}>
+                      <th key={month} style={{ minWidth: 68, textAlign: 'right', background: isCurrentMonth(month) ? '#eff6ff' : undefined }}>
                         {label}
                       </th>
                     ))}
-                    <th style={{ minWidth: 100, textAlign: 'right', background: '#f8fafc' }}>Total</th>
+                    <th style={{ minWidth: 85, textAlign: 'right', background: '#f8fafc' }}>Total</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -169,22 +172,31 @@ export default function Revenue() {
                       s + (proj.months[month]?.actual ?? proj.months[month]?.projected ?? 0), 0)
                     return (
                       <tr key={proj.id}>
-                        <td className="row-header" style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{proj.customer_name}</td>
-                        <td style={{ whiteSpace: 'nowrap', padding: '6px 10px', color: '#475569', fontSize: 13 }}>{proj.project_name}</td>
-                        <td style={{ padding: '6px 8px', fontSize: 12, color: '#64748b' }}>{proj.revenue_type || '—'}</td>
-                        <td style={{ padding: '6px 8px', fontSize: 12, color: '#64748b', whiteSpace: 'nowrap' }}>{proj.project_type || '—'}</td>
-                        <td style={{ padding: '6px 8px' }}>
-                          <span className={`badge badge-${proj.stage === 'customer' ? 'success' : 'warning'}`} style={{ fontSize: 11 }}>
-                            {proj.stage === 'customer' ? 'Customer' : 'Prospect'}
+                        {/* Sticky combined Customer+Project cell */}
+                        <td style={{
+                          position: 'sticky', left: 0, zIndex: 2,
+                          background: 'var(--bg)', borderRight: '2px solid var(--border)',
+                          padding: '5px 12px', minWidth: W_NAME,
+                        }}>
+                          <div style={{ fontWeight: 700, fontSize: 12.5, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            {proj.customer_name}
+                          </div>
+                          <div style={{ fontSize: 11.5, color: '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            #{proj.id} · {proj.project_name}
+                          </div>
+                        </td>
+                        <td style={{ textAlign: 'center', padding: '6px 4px' }}>
+                          <span className={`badge badge-${proj.stage === 'won' ? 'success' : proj.stage === 'lost' ? 'danger' : 'warning'}`} style={{ fontSize: 10 }}>
+                            {proj.stage.charAt(0).toUpperCase() + proj.stage.slice(1)}
                           </span>
                         </td>
-                        <td style={{ textAlign: 'right', padding: '6px 8px', color: '#64748b', fontSize: 12 }}>
+                        <td style={{ textAlign: 'right', padding: '6px 8px', color: '#64748b', fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>
                           {proj.tcv ? fmt(proj.tcv) : '—'}
                         </td>
                         {FY_MONTHS.map(({ month }) => {
                           const cell = proj.months[month]
-                          const isPast = isMonthPast(month, fy)
-                          const value  = cell?.actual ?? cell?.projected ?? null
+                          const isPast   = isMonthPast(month, fy)
+                          const value    = cell?.actual ?? cell?.projected ?? null
                           const isActual = cell?.actual != null || isPast
                           const isComputed = !!(proj.computed?.[month])
                           const key = `${proj.id}-${month}`
@@ -204,9 +216,11 @@ export default function Revenue() {
                 </tbody>
                 <tfoot>
                   <tr style={{ background: '#1e293b', color: '#fff' }}>
-                    <td colSpan={6} className="row-header" style={{ background: '#1e293b', fontWeight: 700, color: '#fff', padding: '8px 10px' }}>Total</td>
+                    <td colSpan={3} style={{ position: 'sticky', left: 0, zIndex: 2, background: '#1e293b', fontWeight: 700, color: '#fff', padding: '8px 12px' }}>
+                      Total
+                    </td>
                     {FY_MONTHS.map(({ month }) => (
-                      <td key={month} style={{ textAlign: 'right', fontWeight: 700, padding: '8px 10px', background: isCurrentMonth(month) ? '#1e40af' : undefined }}>
+                      <td key={month} style={{ textAlign: 'right', fontWeight: 700, padding: '8px 8px', background: isCurrentMonth(month) ? '#1e40af' : undefined }}>
                         {colTotals[month] > 0 ? fmt(colTotals[month]) : '—'}
                       </td>
                     ))}

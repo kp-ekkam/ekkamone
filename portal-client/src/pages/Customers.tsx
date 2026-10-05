@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import api from '../lib/api'
 
@@ -6,9 +6,12 @@ interface Customer {
   id: number; name: string; industry: string | null
   contact_name: string | null; contact_email: string | null
   contact_phone: string | null; notes: string | null; status: string
+  deal_source: string | null
 }
 
-const EMPTY = { name: '', industry: '', contact_name: '', contact_email: '', contact_phone: '', notes: '', status: 'active' }
+type SortDir = 'asc' | 'desc'
+
+const EMPTY = { name: '', industry: '', contact_name: '', contact_email: '', contact_phone: '', notes: '', status: 'active', deal_source: '' }
 
 export default function Customers() {
   const qc = useQueryClient()
@@ -17,18 +20,65 @@ export default function Customers() {
   const [form, setForm] = useState(EMPTY)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [search, setSearch] = useState('')
+  const [sortCol, setSortCol] = useState<string | null>(null)
+  const [sortDir, setSortDir] = useState<SortDir>('asc')
 
   const { data: customers = [], isLoading } = useQuery<Customer[]>({
     queryKey: ['customers'],
     queryFn: () => api.get('/customers').then(r => r.data),
   })
 
+  const { data: lookups } = useQuery<{ deal_sources: { id: number; name: string }[] }>({
+    queryKey: ['project-lookups'],
+    queryFn: () => api.get('/projects/lookups').then(r => r.data),
+    select: d => ({ deal_sources: d.deal_sources ?? [] }),
+  })
+  const dealSources = lookups?.deal_sources ?? []
+
+  function toggleSort(col: string) {
+    if (sortCol === col) setSortDir(d => d === 'asc' ? 'desc' : 'asc')
+    else { setSortCol(col); setSortDir('asc') }
+  }
+
+  const SortTh = ({ col, children, style }: { col: string; children: React.ReactNode; style?: React.CSSProperties }) => (
+    <th style={{ cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap', ...style }}
+        onClick={() => toggleSort(col)}>
+      {children}{' '}
+      <span style={{ opacity: sortCol === col ? 1 : 0.2, fontSize: 10 }}>
+        {sortCol === col ? (sortDir === 'asc' ? '▲' : '▼') : '▲▼'}
+      </span>
+    </th>
+  )
+
+  const visible = useMemo(() => {
+    const q = search.toLowerCase()
+    let rows = q
+      ? customers.filter(c =>
+          c.name.toLowerCase().includes(q) ||
+          (c.industry || '').toLowerCase().includes(q) ||
+          (c.contact_name || '').toLowerCase().includes(q) ||
+          (c.contact_email || '').toLowerCase().includes(q) ||
+          (c.contact_phone || '').toLowerCase().includes(q)
+        )
+      : customers
+
+    if (sortCol) {
+      rows = [...rows].sort((a: any, b: any) => {
+        const av = a[sortCol] ?? '', bv = b[sortCol] ?? ''
+        const cmp = typeof av === 'number' ? av - bv : String(av).localeCompare(String(bv))
+        return sortDir === 'asc' ? cmp : -cmp
+      })
+    }
+    return rows
+  }, [customers, search, sortCol, sortDir])
+
   function openAdd() { setEditing(null); setForm(EMPTY); setError(''); setShowModal(true) }
   function openEdit(c: Customer) {
     setEditing(c)
     setForm({ name: c.name, industry: c.industry||'', contact_name: c.contact_name||'',
               contact_email: c.contact_email||'', contact_phone: c.contact_phone||'',
-              notes: c.notes||'', status: c.status })
+              notes: c.notes||'', status: c.status, deal_source: c.deal_source||'' })
     setError(''); setShowModal(true)
   }
 
@@ -63,7 +113,14 @@ export default function Customers() {
       </div>
 
       <div className="card">
-        <div className="card-header"><h3>Customer Directory</h3></div>
+        <div className="card-header">
+          <h3>Customer Directory ({visible.length})</h3>
+          <input
+            value={search} onChange={e => setSearch(e.target.value)}
+            placeholder="Search name, industry, contact…"
+            style={{ width: 260, padding: '6px 10px', borderRadius: 6, border: '1px solid var(--border)', fontSize: 13, background: 'var(--bg)', color: 'var(--text)' }}
+          />
+        </div>
         {isLoading ? <div className="empty">Loading…</div> : customers.length === 0 ? (
           <div className="empty"><p>No customers yet. Add your first customer to get started.</p></div>
         ) : (
@@ -71,15 +128,24 @@ export default function Customers() {
             <table>
               <thead>
                 <tr>
-                  <th>Customer Name</th><th>Industry</th><th>Contact</th>
-                  <th>Email</th><th>Phone</th><th>Status</th><th>Actions</th>
+                  <SortTh col="id" style={{ width: 56 }}>ID</SortTh>
+                  <SortTh col="name">Customer Name</SortTh>
+                  <SortTh col="industry">Industry</SortTh>
+                  <SortTh col="deal_source">Lead Source</SortTh>
+                  <th>Contact</th>
+                  <th>Email</th>
+                  <th>Phone</th>
+                  <SortTh col="status">Status</SortTh>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {customers.map(c => (
+                {visible.map(c => (
                   <tr key={c.id}>
+                    <td style={{ color: '#94a3b8', fontSize: 12, fontFamily: 'monospace' }}>{c.id}</td>
                     <td style={{ fontWeight: 600 }}>{c.name}</td>
                     <td>{c.industry || '—'}</td>
+                    <td>{c.deal_source || <span style={{ color: '#94a3b8' }}>—</span>}</td>
                     <td>{c.contact_name || '—'}</td>
                     <td>{c.contact_email || '—'}</td>
                     <td>{c.contact_phone || '—'}</td>
@@ -97,7 +163,7 @@ export default function Customers() {
         <div className="modal-overlay" onClick={() => setShowModal(false)}>
           <div className="modal" onClick={e => e.stopPropagation()}>
             <div className="modal-header">
-              <h3>{editing ? 'Edit Customer' : 'Add Customer'}</h3>
+              <h3>{editing ? `Edit Customer #${editing.id}` : 'Add Customer'}</h3>
               <button className="modal-close" onClick={() => setShowModal(false)}>×</button>
             </div>
             <form onSubmit={handleSubmit}>
@@ -128,6 +194,15 @@ export default function Customers() {
                     <label>Phone</label>
                     <input value={form.contact_phone} onChange={e => setForm({...form, contact_phone: e.target.value})} placeholder="+91 98765 43210" />
                   </div>
+                  <div className="form-group">
+                    <label>Source of Lead</label>
+                    <select value={form.deal_source} onChange={e => setForm({...form, deal_source: e.target.value})}>
+                      <option value="">— Not specified —</option>
+                      {dealSources.map(ls => <option key={ls.id} value={ls.name}>{ls.name}</option>)}
+                    </select>
+                  </div>
+                </div>
+                <div className="form-row">
                   <div className="form-group">
                     <label>Status</label>
                     <select value={form.status} onChange={e => setForm({...form, status: e.target.value})}>

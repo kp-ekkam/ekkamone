@@ -4,39 +4,40 @@ import type { Role } from '../contexts/AuthContext'
 import {
   LayoutDashboard, TrendingUp, Receipt, BarChart3,
   Building2, FolderKanban, Settings, LogOut, FileText,
-  UserCheck, Layers, Rocket, Upload
+  UserCheck, Layers, Rocket, Upload, ClipboardList
 } from 'lucide-react'
 
 interface NavItem {
   label: string; to: string; icon: any; section: string | null
-  roles?: Role[]
+  permission?: string
 }
 
 const nav: NavItem[] = [
   { label: 'Dashboard',       to: '/',                icon: LayoutDashboard, section: 'Overview' },
-  { label: 'Revenue',         to: '/revenue',         icon: TrendingUp,      section: 'Finance',   roles: ['admin','finance'] },
-  { label: 'Expenses',        to: '/expenses',        icon: Receipt,         section: null,         roles: ['admin','finance'] },
-  { label: 'P&L',             to: '/pl',              icon: FileText,        section: null,         roles: ['admin','finance'] },
-  { label: 'Sales Engine',    to: '/sales',           icon: Rocket,          section: 'Sales',      roles: ['admin','sales'] },
-  { label: 'Customers',       to: '/customers',       icon: Building2,       section: null,         roles: ['admin','sales'] },
-  { label: 'Projects',        to: '/projects',        icon: FolderKanban,    section: null,         roles: ['admin','sales'] },
-  { label: 'Employees',       to: '/employees',       icon: UserCheck,       section: null,         roles: ['admin','sales'] },
-  { label: 'Expense Masters', to: '/expense-masters', icon: Layers,          section: 'Masters',    roles: ['admin','finance'] },
-  { label: 'Data Import',     to: '/data-import',     icon: Upload,           section: null,         roles: ['admin','finance'] },
-  { label: 'Reports',         to: '/reports',         icon: BarChart3,       section: 'Analytics',  roles: ['admin','finance','viewer'] },
-  { label: 'Admin',           to: '/admin',           icon: Settings,        section: 'Settings',   roles: ['admin'] },
+  { label: 'Revenue',         to: '/revenue',         icon: TrendingUp,      section: 'Finance',    permission: 'view_revenue' },
+  { label: 'Expenses',        to: '/expenses',        icon: Receipt,         section: null,          permission: 'view_expenses' },
+  { label: 'P&L',             to: '/pl',              icon: FileText,        section: null,          permission: 'view_pl' },
+  { label: 'Sales Engine',    to: '/sales',           icon: Rocket,          section: 'Sales',       permission: 'view_sales' },
+  { label: 'Customers',       to: '/customers',       icon: Building2,       section: null,          permission: 'view_customers' },
+  { label: 'Projects',        to: '/projects',        icon: FolderKanban,    section: null,          permission: 'view_projects' },
+  { label: 'Employees',       to: '/employees',       icon: UserCheck,       section: null,          permission: 'view_employees' },
+  { label: 'Delivery',        to: '/delivery',        icon: ClipboardList,   section: 'Delivery',    permission: 'view_delivery' },
+  { label: 'Expense Masters', to: '/expense-masters', icon: Layers,          section: 'Masters',     permission: 'view_expense_masters' },
+  { label: 'Data Import',     to: '/data-import',     icon: Upload,          section: null,          permission: 'data_import' },
+  { label: 'Reports',         to: '/reports',         icon: BarChart3,       section: 'Analytics',   permission: 'view_reports' },
+  { label: 'Admin',           to: '/admin',           icon: Settings,        section: 'Settings',    permission: 'admin_users' },
 ]
 
-function roleBadge(role: Role) {
-  return { admin: 'danger', finance: 'blue', sales: 'success', viewer: 'neutral' }[role] ?? 'neutral'
+function roleBadge(role: string) {
+  return ({ admin: 'danger', finance: 'blue', sales: 'success', viewer: 'neutral' } as Record<string, string>)[role.toLowerCase()] ?? 'neutral'
 }
 
 export default function Layout() {
-  const { user, logout } = useAuth()
+  const { user, logout, hasPermission } = useAuth()
   const location = useLocation()
 
   const visibleNav = nav.filter(item =>
-    !item.roles || (user && item.roles.includes(user.role as Role))
+    !item.permission || hasPermission(item.permission)
   )
 
   const active = visibleNav.find(n => n.to === '/' ? location.pathname === '/' : location.pathname.startsWith(n.to))
@@ -74,7 +75,7 @@ export default function Layout() {
           <div className="user-email">{user?.email}</div>
           {user?.role && (
             <div style={{ marginBottom: 6 }}>
-              <span className={`badge badge-${roleBadge(user.role as Role)}`} style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+              <span className={`badge badge-${roleBadge(user.role as string)}`} style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                 {user.role}
               </span>
             </div>

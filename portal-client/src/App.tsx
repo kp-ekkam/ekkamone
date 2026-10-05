@@ -17,6 +17,7 @@ import DataImport from './pages/DataImport'
 import Reports from './pages/Reports'
 import Admin from './pages/Admin'
 import ProjectDocuments from './pages/ProjectDocuments'
+import Delivery from './pages/Delivery'
 
 const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1 } } })
 
@@ -25,10 +26,11 @@ function Protected({ children }: { children: React.ReactNode }) {
   return user ? <>{children}</> : <Navigate to="/login" replace />
 }
 
-function RoleRoute({ roles, children }: { roles: Role[]; children: React.ReactNode }) {
-  const { user } = useAuth()
+function RoleRoute({ roles, permission, children }: { roles?: Role[]; permission?: string; children: React.ReactNode }) {
+  const { user, hasRole, hasPermission } = useAuth()
   if (!user) return <Navigate to="/login" replace />
-  if (!roles.includes(user.role)) return <Navigate to="/" replace />
+  const allowed = (permission && hasPermission(permission)) || (roles && hasRole(...roles))
+  if (!allowed) return <Navigate to="/" replace />
   return <>{children}</>
 }
 
@@ -44,26 +46,27 @@ export default function App() {
               <Route index element={<Dashboard />} />
 
               {/* Finance + Admin */}
-              <Route path="revenue"  element={<RoleRoute roles={['admin','finance']}><Revenue /></RoleRoute>} />
-              <Route path="expenses" element={<RoleRoute roles={['admin','finance']}><Expenses /></RoleRoute>} />
-              <Route path="pl"       element={<RoleRoute roles={['admin','finance']}><PL /></RoleRoute>} />
-              <Route path="reports"  element={<RoleRoute roles={['admin','finance','viewer']}><Reports /></RoleRoute>} />
+              <Route path="revenue"  element={<RoleRoute roles={['admin','finance']} permission="view_revenue"><Revenue /></RoleRoute>} />
+              <Route path="expenses" element={<RoleRoute roles={['admin','finance']} permission="view_expenses"><Expenses /></RoleRoute>} />
+              <Route path="pl"       element={<RoleRoute roles={['admin','finance']} permission="view_pl"><PL /></RoleRoute>} />
+              <Route path="reports"  element={<RoleRoute roles={['admin','finance','viewer']} permission="view_reports"><Reports /></RoleRoute>} />
 
               {/* Sales + Admin */}
-              <Route path="sales"     element={<RoleRoute roles={['admin','sales']}><Sales /></RoleRoute>} />
-              <Route path="customers" element={<RoleRoute roles={['admin','sales']}><Customers /></RoleRoute>} />
-              <Route path="projects"  element={<RoleRoute roles={['admin','sales']}><Projects /></RoleRoute>} />
-              <Route path="projects/:projectId/docs" element={<RoleRoute roles={['admin','sales','finance']}><ProjectDocuments /></RoleRoute>} />
-              <Route path="employees" element={<RoleRoute roles={['admin','sales']}><Employees /></RoleRoute>} />
+              <Route path="sales"     element={<RoleRoute roles={['admin','sales']} permission="view_sales"><Sales /></RoleRoute>} />
+              <Route path="customers" element={<RoleRoute roles={['admin','sales']} permission="view_customers"><Customers /></RoleRoute>} />
+              <Route path="projects"  element={<RoleRoute roles={['admin','sales']} permission="view_projects"><Projects /></RoleRoute>} />
+              <Route path="projects/:projectId/docs" element={<RoleRoute roles={['admin','sales','finance']} permission="view_documents"><ProjectDocuments /></RoleRoute>} />
+              <Route path="employees" element={<RoleRoute roles={['admin','sales']} permission="view_employees"><Employees /></RoleRoute>} />
+              <Route path="delivery"  element={<RoleRoute permission="view_delivery"><Delivery /></RoleRoute>} />
 
               {/* Finance + Admin */}
-              <Route path="expense-masters" element={<RoleRoute roles={['admin','finance']}><ExpenseMasters /></RoleRoute>} />
+              <Route path="expense-masters" element={<RoleRoute roles={['admin','finance']} permission="view_expense_masters"><ExpenseMasters /></RoleRoute>} />
 
               {/* Admin + Finance */}
-              <Route path="data-import" element={<RoleRoute roles={['admin','finance']}><DataImport /></RoleRoute>} />
+              <Route path="data-import" element={<RoleRoute roles={['admin','finance']} permission="data_import"><DataImport /></RoleRoute>} />
 
               {/* Admin only */}
-              <Route path="admin" element={<RoleRoute roles={['admin']}><Admin /></RoleRoute>} />
+              <Route path="admin" element={<RoleRoute roles={['admin']} permission="admin_users"><Admin /></RoleRoute>} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

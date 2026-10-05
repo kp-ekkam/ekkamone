@@ -21,6 +21,7 @@ async function grid(req, res) {
       JOIN customers c ON c.id = p.customer_id
       LEFT JOIN revenue_types rt ON rt.id = p.revenue_type_id
       LEFT JOIN project_types pt ON pt.id = p.project_type_id
+      WHERE p.stage != 'lost'
       ORDER BY c.name, p.name
     `);
 
@@ -45,26 +46,30 @@ async function grid(req, res) {
       const start = p.start_date ? new Date(p.start_date) : null;
       const end   = p.end_date   ? new Date(p.end_date)   : null;
 
-      // ACV = TCV / contract years (min 1 year)
-      let monthlyACV = null;
+      // Spread TCV evenly over the project's total duration in months
+      let monthlyRate = null;
       if (tcv && start) {
-        const years = end && end > start
-          ? Math.max(1, (end - start) / (1000 * 60 * 60 * 24 * 365))
-          : 1;
-        monthlyACV = Math.round(tcv / years / 12);
+        // If no end date, assume 12-month project
+        const effectiveEnd = (end && end > start) ? end : new Date(start.getFullYear() + 1, start.getMonth(), start.getDate());
+        // Number of calendar months the project spans (at least 1)
+        const totalMonths = Math.max(1,
+          (effectiveEnd.getFullYear() - start.getFullYear()) * 12 +
+          (effectiveEnd.getMonth() - start.getMonth())
+        );
+        monthlyRate = Math.round(tcv / totalMonths);
       }
 
       const months = { ...(entryMap[p.id] || {}) };
       const computed = {};
-      if (monthlyACV) {
+      if (monthlyRate) {
         for (const month of FY_MONTHS) {
-          if (months[month]) continue; // has an actual/projected entry
+          if (months[month]) continue; // has a manual actual/projected entry — respect it
           const mStart = monthStart(month);
           const mEnd   = monthEnd(month);
           const activeStart = !start || start <= mEnd;
           const activeEnd   = !end   || end   >= mStart;
           if (activeStart && activeEnd) {
-            months[month]   = { actual: null, projected: monthlyACV };
+            months[month]   = { actual: null, projected: monthlyRate };
             computed[month] = true;
           }
         }

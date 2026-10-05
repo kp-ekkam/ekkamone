@@ -108,9 +108,12 @@ async function deleteRole(req, res) {
 
 // GET /api/rbac/my-permissions — permissions for the calling user's role
 async function myPermissions(req, res) {
+  // Always read role from DB so admin role changes take effect without re-login
+  const [[user]] = await pool.query('SELECT role FROM users WHERE id=?', [req.user.id]);
+  if (!user) return res.status(401).json({ error: 'User not found' });
   const [rows] = await pool.query(
     'SELECT permission FROM role_permissions WHERE role_name=?',
-    [req.user.role]
+    [user.role]
   );
   res.json(rows.map(r => r.permission));
 }
