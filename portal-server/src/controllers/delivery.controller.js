@@ -126,14 +126,54 @@ async function addUpdate(req, res) {
   } catch (e) { console.error('delivery addUpdate:', e); res.status(500).json({ error: e.message }); }
 }
 
-// GET /api/delivery/:projectId/employees — for assignee dropdown
-async function listEmployees(req, res) {
+const ACTIVE_EMP_SQL_TBH      = "SELECT id, name, designation FROM employees WHERE status = 'active' AND is_tbh = 0 ORDER BY name";
+const ACTIVE_EMP_SQL_FALLBACK = "SELECT id, name, designation FROM employees WHERE status = 'active' ORDER BY name";
+
+async function queryActiveEmployees() {
   try {
-    const [rows] = await pool.query(
-      "SELECT id, name, designation FROM employees WHERE status = 'active' ORDER BY name"
-    );
-    res.json(rows);
-  } catch (e) { res.status(500).json({ error: e.message }); }
+    const [rows] = await pool.query(ACTIVE_EMP_SQL_TBH);
+    return rows;
+  } catch {
+    // is_tbh column not yet added — fall back until migration is run
+    const [rows] = await pool.query(ACTIVE_EMP_SQL_FALLBACK);
+    return rows;
+  }
 }
 
-module.exports = { listProjects, listTasks, createTask, updateTask, deleteTask, listUpdates, addUpdate, listEmployees };
+// GET /api/delivery/:projectId/employees — for assignee dropdown (per-project, kept for compat)
+async function listEmployees(req, res) {
+  try { res.json(await queryActiveEmployees()); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+}
+
+// GET /api/delivery/employees — global employee list (excludes TBH once migration is run)
+async function listAllEmployees(req, res) {
+  try { res.json(await queryActiveEmployees()); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+}
+
+// GET /api/delivery/all-tasks — all tasks across all active projects
+async function listAllTasks(req, res) {
+  try {
+    const [rows] = await pool.query(`
+      SELECT t.*,
+             p.name        AS project_name,
+             p.stage,
+             c.name        AS customer_name,
+             e.name        AS assigned_to_name,
+             (SELECT COUNT(*) FROM delivery_updates du WHERE du.task_id = t.id) AS update_count
+      FROM delivery_tasks t
+      JOIN projects  p ON p.id = t.project_id
+      JOIN customers c ON c.id = p.customer_id
+      LEFT JOIN employees e ON e.id = t.assigned_to
+      WHERE p.stage NOT IN ('lost')
+      ORDER BY p.stage = 'won' DESC, c.name, p.name, t.sort_order, t.created_at
+    `);
+    res.json(rows);
+  } catch (e) { console.error('delivery listAllTasks:', e); res.status(500).json({ error: e.message }); }
+}
+
+module.exports = {
+  listProjects, listTasks, createTask, updateTask, deleteTask,
+  listUpdates, addUpdate, listEmployees, listAllEmployees, listAllTasks,
+};

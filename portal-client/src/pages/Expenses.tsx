@@ -77,13 +77,13 @@ function SubtotalRow({ label, totals, months, wName }: { label: string; totals: 
   )
 }
 
-export default function Expenses() {
+export default function Expenses({ section }: { section?: 'payroll' | 'opex' | 'capex' }) {
   const qc = useQueryClient()
   const fy = FY
   const [view, setView] = useState<ViewMode>('actual')
   const [saving, setSaving] = useState<string | null>(null)
   const [showAddItem, setShowAddItem] = useState(false)
-  const [newItem, setNewItem] = useState({ name: '', section: 'opex', vendor_name: '' })
+  const [newItem, setNewItem] = useState({ name: '', section: section === 'capex' ? 'capex' : 'opex', vendor_name: '' })
 
   const { data, isLoading } = useQuery<ExpenseGrid>({
     queryKey: ['expenses-grid', fy],
@@ -93,6 +93,10 @@ export default function Expenses() {
   const employees = data?.employees || []
   const opex      = data?.opex      || []
   const capex     = data?.capex     || []
+
+  const showPayroll = !section || section === 'payroll'
+  const showOpex    = !section || section === 'opex'
+  const showCapex   = !section || section === 'capex'
 
   const currentMonth = new Date().getMonth() + 1
   const currentYear  = new Date().getFullYear()
@@ -146,13 +150,20 @@ export default function Expenses() {
   }
   const grandTotals: Record<number, number> = {}
   for (const { month } of FY_MONTHS) {
-    grandTotals[month] = (salaryTotals[month] || 0) + (opexTotals[month] || 0) + (capexTotals[month] || 0)
+    grandTotals[month] = (showPayroll ? salaryTotals[month] || 0 : 0)
+      + (showOpex ? opexTotals[month] || 0 : 0)
+      + (showCapex ? capexTotals[month] || 0 : 0)
   }
 
   const totalSalary = FY_MONTHS.reduce((s, { month }) => s + (salaryTotals[month] || 0), 0)
   const totalOPEX   = FY_MONTHS.reduce((s, { month }) => s + (opexTotals[month] || 0), 0)
   const totalCAPEX  = FY_MONTHS.reduce((s, { month }) => s + (capexTotals[month] || 0), 0)
   const totalGrand  = totalSalary + totalOPEX + totalCAPEX
+
+  const sectionLabel = section === 'payroll' ? 'Payroll'
+    : section === 'opex' ? 'Other OpEx'
+    : section === 'capex' ? 'CapEx'
+    : undefined
 
   const fmtINR = (v: number) => '₹' + v.toLocaleString('en-IN', { maximumFractionDigits: 0 })
   const COL_COUNT = 2 + FY_MONTHS.length + 1  // name + ctc + months + total
@@ -161,13 +172,19 @@ export default function Expenses() {
   return (
     <div>
       <div className="flex items-center justify-between mb-4">
-        <div className="tab-bar">
-          <button className={`tab-btn${view === 'actual' ? ' active' : ''}`} onClick={() => setView('actual')}>Actuals</button>
-          <button className={`tab-btn${view === 'budget' ? ' active' : ''}`} onClick={() => setView('budget')}>Budget / Projected</button>
-        </div>
+        {section !== 'payroll' ? (
+          <div className="tab-bar">
+            <button className={`tab-btn${view === 'actual' ? ' active' : ''}`} onClick={() => setView('actual')}>Actuals</button>
+            <button className={`tab-btn${view === 'budget' ? ' active' : ''}`} onClick={() => setView('budget')}>Budget / Projected</button>
+          </div>
+        ) : (
+          <span style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 600 }}>Actual monthly payroll</span>
+        )}
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <span style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 600 }}>FY 2026–27</span>
-          <button className="btn btn-secondary" onClick={() => setShowAddItem(true)}>+ Add Line Item</button>
+          {section !== 'payroll' && (
+            <button className="btn btn-secondary" onClick={() => setShowAddItem(true)}>+ Add Line Item</button>
+          )}
         </div>
       </div>
 
@@ -180,7 +197,7 @@ export default function Expenses() {
 
       <div className="card">
         <div className="card-header">
-          <h3>Expense Projection — {view === 'actual' ? 'Actuals' : 'Budget'} — FY 2026–27</h3>
+          <h3>{sectionLabel ? `${sectionLabel} — ` : ''}{section !== 'payroll' ? (view === 'actual' ? 'Actuals' : 'Budget') : 'Actuals'} — FY 2026–27</h3>
           <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>✏ Click any cell to edit</span>
         </div>
         <div style={{ padding: 0 }}>
@@ -201,122 +218,128 @@ export default function Expenses() {
                 </thead>
                 <tbody>
                   {/* SALARY SECTION */}
-                  <SectionHeader label="Payroll" colCount={COL_COUNT} wName={W_NAME} />
-                  {employees.length === 0 ? (
-                    <tr><td colSpan={COL_COUNT} style={{ padding: '10px 12px', color: '#94a3b8', fontSize: 13 }}>
-                      No employees yet. <a href="/employees">Add employees →</a>
-                    </td></tr>
-                  ) : employees.map(emp => {
-                    const rowTotal = FY_MONTHS.reduce((s, { month }) => s + (emp.salaries[month] || 0), 0)
-                    return (
-                      <tr key={emp.id}>
-                        <td style={{
-                          position: 'sticky', left: 0, zIndex: 2,
-                          background: '#fefce8', borderRight: '2px solid var(--border)',
-                          padding: '5px 12px', minWidth: W_NAME,
-                        }}>
-                          <div style={{ fontWeight: 600, fontSize: 12.5, color: 'var(--text)' }}>{emp.name}</div>
-                          {(emp.designation || emp.role_type) && (
-                            <div style={{ fontSize: 11, color: '#64748b' }}>
-                              {emp.designation || ''}{emp.designation && emp.role_type ? ' · ' : ''}{emp.role_type}
-                            </div>
-                          )}
-                        </td>
-                        <td style={{ textAlign: 'right', padding: '6px 8px', fontSize: 12, color: '#64748b', background: '#fefce8', fontVariantNumeric: 'tabular-nums' }}>
-                          {emp.annual_ctc ? fmt(emp.annual_ctc) : '—'}
-                        </td>
-                        {FY_MONTHS.map(({ month }) => {
-                          const key = `sal-${emp.id}-${month}`
-                          const isComputed = emp.salaryComputed?.[month]
-                          return (
-                            <td key={month} style={{ padding: 0, background: isCurrentMonth(month) ? '#fef9c3' : undefined }}>
-                              <EditCell value={emp.salaries[month] ?? null} isSaving={saving === key}
-                                computed={isComputed} onSave={v => saveSalary(emp, month, v)} />
-                            </td>
-                          )
-                        })}
-                        <td style={{ textAlign: 'right', fontWeight: 700, padding: '6px 10px', background: '#fef9c3', color: rowTotal > 0 ? '#1e293b' : '#cbd5e1' }}>
-                          {rowTotal > 0 ? fmt(rowTotal) : '—'}
-                        </td>
-                      </tr>
-                    )
-                  })}
-                  <SubtotalRow label="Payroll Total" totals={salaryTotals} months={FY_MONTHS} wName={W_NAME} />
+                  {showPayroll && <>
+                    <SectionHeader label="Payroll" colCount={COL_COUNT} wName={W_NAME} />
+                    {employees.length === 0 ? (
+                      <tr><td colSpan={COL_COUNT} style={{ padding: '10px 12px', color: '#94a3b8', fontSize: 13 }}>
+                        No employees yet. <a href="/employees">Add employees →</a>
+                      </td></tr>
+                    ) : employees.map(emp => {
+                      const rowTotal = FY_MONTHS.reduce((s, { month }) => s + (emp.salaries[month] || 0), 0)
+                      return (
+                        <tr key={emp.id}>
+                          <td style={{
+                            position: 'sticky', left: 0, zIndex: 2,
+                            background: '#fefce8', borderRight: '2px solid var(--border)',
+                            padding: '5px 12px', minWidth: W_NAME,
+                          }}>
+                            <div style={{ fontWeight: 600, fontSize: 12.5, color: 'var(--text)' }}>{emp.name}</div>
+                            {(emp.designation || emp.role_type) && (
+                              <div style={{ fontSize: 11, color: '#64748b' }}>
+                                {emp.designation || ''}{emp.designation && emp.role_type ? ' · ' : ''}{emp.role_type}
+                              </div>
+                            )}
+                          </td>
+                          <td style={{ textAlign: 'right', padding: '6px 8px', fontSize: 12, color: '#64748b', background: '#fefce8', fontVariantNumeric: 'tabular-nums' }}>
+                            {emp.annual_ctc ? fmt(emp.annual_ctc) : '—'}
+                          </td>
+                          {FY_MONTHS.map(({ month }) => {
+                            const key = `sal-${emp.id}-${month}`
+                            const isComputed = emp.salaryComputed?.[month]
+                            return (
+                              <td key={month} style={{ padding: 0, background: isCurrentMonth(month) ? '#fef9c3' : undefined }}>
+                                <EditCell value={emp.salaries[month] ?? null} isSaving={saving === key}
+                                  computed={isComputed} onSave={v => saveSalary(emp, month, v)} />
+                              </td>
+                            )
+                          })}
+                          <td style={{ textAlign: 'right', fontWeight: 700, padding: '6px 10px', background: '#fef9c3', color: rowTotal > 0 ? '#1e293b' : '#cbd5e1' }}>
+                            {rowTotal > 0 ? fmt(rowTotal) : '—'}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                    <SubtotalRow label="Payroll Total" totals={salaryTotals} months={FY_MONTHS} wName={W_NAME} />
+                  </>}
 
                   {/* OPEX SECTION */}
-                  <SectionHeader label="OPEX" colCount={COL_COUNT} wName={W_NAME} />
-                  {opex.length === 0 ? (
-                    <tr><td colSpan={COL_COUNT} style={{ padding: '10px 12px', color: '#94a3b8', fontSize: 13 }}>No OPEX items. Use "+ Add Line Item" to add.</td></tr>
-                  ) : opex.map(item => {
-                    const rowTotal = FY_MONTHS.reduce((s, { month }) => s + ((view === 'actual' ? item.months[month]?.actual : item.months[month]?.budget) || 0), 0)
-                    return (
-                      <tr key={item.id}>
-                        <td style={{
-                          position: 'sticky', left: 0, zIndex: 2,
-                          background: 'var(--bg)', borderRight: '2px solid var(--border)',
-                          padding: '5px 12px', minWidth: W_NAME,
-                        }}>
-                          <div style={{ fontWeight: 500, fontSize: 12.5, color: 'var(--text)' }}>{item.name}</div>
-                          {item.vendor_name && <div style={{ fontSize: 11, color: '#94a3b8' }}>{item.vendor_name}</div>}
-                        </td>
-                        <td style={{ background: 'var(--bg)' }} />
-                        {FY_MONTHS.map(({ month }) => {
-                          const cell = item.months[month]
-                          const value = view === 'actual' ? cell?.actual ?? null : cell?.budget ?? null
-                          const key = `li-${item.id}-${month}`
-                          return (
-                            <td key={month} style={{ padding: 0, background: isCurrentMonth(month) ? '#eff6ff' : undefined }}>
-                              <EditCell value={value} isSaving={saving === key} onSave={v => saveEntry(item, month, v)} />
-                            </td>
-                          )
-                        })}
-                        <td style={{ textAlign: 'right', fontWeight: 700, padding: '6px 10px', background: '#f8fafc', color: rowTotal > 0 ? '#1e293b' : '#cbd5e1' }}>
-                          {rowTotal > 0 ? fmt(rowTotal) : '—'}
-                        </td>
-                      </tr>
-                    )
-                  })}
-                  <SubtotalRow label="OPEX Total" totals={opexTotals} months={FY_MONTHS} wName={W_NAME} />
+                  {showOpex && <>
+                    <SectionHeader label="Other OpEx" colCount={COL_COUNT} wName={W_NAME} />
+                    {opex.length === 0 ? (
+                      <tr><td colSpan={COL_COUNT} style={{ padding: '10px 12px', color: '#94a3b8', fontSize: 13 }}>No OpEx items. Use "+ Add Line Item" to add.</td></tr>
+                    ) : opex.map(item => {
+                      const rowTotal = FY_MONTHS.reduce((s, { month }) => s + ((view === 'actual' ? item.months[month]?.actual : item.months[month]?.budget) || 0), 0)
+                      return (
+                        <tr key={item.id}>
+                          <td style={{
+                            position: 'sticky', left: 0, zIndex: 2,
+                            background: 'var(--bg)', borderRight: '2px solid var(--border)',
+                            padding: '5px 12px', minWidth: W_NAME,
+                          }}>
+                            <div style={{ fontWeight: 500, fontSize: 12.5, color: 'var(--text)' }}>{item.name}</div>
+                            {item.vendor_name && <div style={{ fontSize: 11, color: '#94a3b8' }}>{item.vendor_name}</div>}
+                          </td>
+                          <td style={{ background: 'var(--bg)' }} />
+                          {FY_MONTHS.map(({ month }) => {
+                            const cell = item.months[month]
+                            const value = view === 'actual' ? cell?.actual ?? null : cell?.budget ?? null
+                            const key = `li-${item.id}-${month}`
+                            return (
+                              <td key={month} style={{ padding: 0, background: isCurrentMonth(month) ? '#eff6ff' : undefined }}>
+                                <EditCell value={value} isSaving={saving === key} onSave={v => saveEntry(item, month, v)} />
+                              </td>
+                            )
+                          })}
+                          <td style={{ textAlign: 'right', fontWeight: 700, padding: '6px 10px', background: '#f8fafc', color: rowTotal > 0 ? '#1e293b' : '#cbd5e1' }}>
+                            {rowTotal > 0 ? fmt(rowTotal) : '—'}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                    <SubtotalRow label="OpEx Total" totals={opexTotals} months={FY_MONTHS} wName={W_NAME} />
+                  </>}
 
                   {/* CAPEX SECTION */}
-                  <SectionHeader label="CAPEX" colCount={COL_COUNT} wName={W_NAME} />
-                  {capex.length === 0 ? (
-                    <tr><td colSpan={COL_COUNT} style={{ padding: '10px 12px', color: '#94a3b8', fontSize: 13 }}>No CAPEX items. Use "+ Add Line Item" (section = capex) to add.</td></tr>
-                  ) : capex.map(item => {
-                    const rowTotal = FY_MONTHS.reduce((s, { month }) => s + ((view === 'actual' ? item.months[month]?.actual : item.months[month]?.budget) || 0), 0)
-                    return (
-                      <tr key={item.id} style={{ background: '#fff7ed' }}>
-                        <td style={{
-                          position: 'sticky', left: 0, zIndex: 2,
-                          background: '#fff7ed', borderRight: '2px solid var(--border)',
-                          padding: '5px 12px', minWidth: W_NAME,
-                        }}>
-                          <div style={{ fontWeight: 500, fontSize: 12.5, color: 'var(--text)' }}>{item.name}</div>
-                          {item.vendor_name && <div style={{ fontSize: 11, color: '#94a3b8' }}>{item.vendor_name}</div>}
-                        </td>
-                        <td style={{ background: '#fff7ed' }} />
-                        {FY_MONTHS.map(({ month }) => {
-                          const cell = item.months[month]
-                          const value = view === 'actual' ? cell?.actual ?? null : cell?.budget ?? null
-                          const key = `li-${item.id}-${month}`
-                          return (
-                            <td key={month} style={{ padding: 0, background: isCurrentMonth(month) ? '#fff3e0' : undefined }}>
-                              <EditCell value={value} isSaving={saving === key} onSave={v => saveEntry(item, month, v)} />
-                            </td>
-                          )
-                        })}
-                        <td style={{ textAlign: 'right', fontWeight: 700, padding: '6px 10px', background: '#fff3e0', color: rowTotal > 0 ? '#92400e' : '#cbd5e1' }}>
-                          {rowTotal > 0 ? fmt(rowTotal) : '—'}
-                        </td>
-                      </tr>
-                    )
-                  })}
-                  <SubtotalRow label="CAPEX Total" totals={capexTotals} months={FY_MONTHS} wName={W_NAME} />
+                  {showCapex && <>
+                    <SectionHeader label="CapEx" colCount={COL_COUNT} wName={W_NAME} />
+                    {capex.length === 0 ? (
+                      <tr><td colSpan={COL_COUNT} style={{ padding: '10px 12px', color: '#94a3b8', fontSize: 13 }}>No CapEx items. Use "+ Add Line Item" (section = capex) to add.</td></tr>
+                    ) : capex.map(item => {
+                      const rowTotal = FY_MONTHS.reduce((s, { month }) => s + ((view === 'actual' ? item.months[month]?.actual : item.months[month]?.budget) || 0), 0)
+                      return (
+                        <tr key={item.id} style={{ background: '#fff7ed' }}>
+                          <td style={{
+                            position: 'sticky', left: 0, zIndex: 2,
+                            background: '#fff7ed', borderRight: '2px solid var(--border)',
+                            padding: '5px 12px', minWidth: W_NAME,
+                          }}>
+                            <div style={{ fontWeight: 500, fontSize: 12.5, color: 'var(--text)' }}>{item.name}</div>
+                            {item.vendor_name && <div style={{ fontSize: 11, color: '#94a3b8' }}>{item.vendor_name}</div>}
+                          </td>
+                          <td style={{ background: '#fff7ed' }} />
+                          {FY_MONTHS.map(({ month }) => {
+                            const cell = item.months[month]
+                            const value = view === 'actual' ? cell?.actual ?? null : cell?.budget ?? null
+                            const key = `li-${item.id}-${month}`
+                            return (
+                              <td key={month} style={{ padding: 0, background: isCurrentMonth(month) ? '#fff3e0' : undefined }}>
+                                <EditCell value={value} isSaving={saving === key} onSave={v => saveEntry(item, month, v)} />
+                              </td>
+                            )
+                          })}
+                          <td style={{ textAlign: 'right', fontWeight: 700, padding: '6px 10px', background: '#fff3e0', color: rowTotal > 0 ? '#92400e' : '#cbd5e1' }}>
+                            {rowTotal > 0 ? fmt(rowTotal) : '—'}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                    <SubtotalRow label="CapEx Total" totals={capexTotals} months={FY_MONTHS} wName={W_NAME} />
+                  </>}
                 </tbody>
                 <tfoot>
                   <tr style={{ background: '#1e293b', color: '#fff' }}>
                     <td colSpan={2} style={{ position: 'sticky', left: 0, zIndex: 2, background: '#1e293b', fontWeight: 700, color: '#fff', padding: '10px 12px', fontSize: 14 }}>
-                      Total Spend
+                      {sectionLabel ? `${sectionLabel} Total` : 'Total Spend'}
                     </td>
                     {FY_MONTHS.map(({ month }) => (
                       <td key={month} style={{ textAlign: 'right', fontWeight: 700, padding: '10px 8px', fontSize: 13, background: isCurrentMonth(month) ? '#1e40af' : undefined }}>

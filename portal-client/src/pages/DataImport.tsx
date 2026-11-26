@@ -88,6 +88,26 @@ const TEMPLATES = {
       '• Existing entries will be overwritten',
     ],
   },
+  delivery: {
+    label: 'Delivery Tasks',
+    endpoint: '/import/delivery-tasks',
+    columns: ['project_name', 'customer_name', 'title', 'description', 'status', 'priority', 'assigned_to', 'eta_date', 'initial_note'],
+    sample: [
+      ['Cloud Migration Phase 1', 'TCS Digital', 'Setup VPC & networking', 'Create VPC, subnets, security groups in AWS', 'in_progress', 'high', 'Rahul Sharma', '2026-11-15', 'Initial env created'],
+      ['Cloud Migration Phase 1', 'TCS Digital', 'Migrate DB to RDS', 'Migrate MySQL to RDS with minimal downtime', 'todo', 'critical', 'Priya Nair', '2026-11-30', ''],
+      ['Managed Services', 'Wipro Cloud', 'Monthly patching', 'Apply OS patches across fleet', 'todo', 'medium', '', '', ''],
+    ],
+    notes: [
+      '• project_name is required — must match an existing project exactly',
+      '• customer_name is optional but helps if multiple projects share the same name',
+      '• title is required (duplicate title+project combinations are skipped)',
+      '• status: todo | in_progress | review | blocked | done  (default: todo)',
+      '• priority: low | medium | high | critical  (default: medium)',
+      '• assigned_to: must match an existing employee name exactly (leave blank if unassigned)',
+      '• eta_date: YYYY-MM-DD or DD/MM/YYYY',
+      '• initial_note: optional first activity log entry for the task',
+    ],
+  },
 } as const
 
 type EntityKey = keyof typeof TEMPLATES

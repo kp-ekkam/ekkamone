@@ -41,6 +41,168 @@ const CustomTooltip = ({ active, payload, label }: any) => {
   )
 }
 
+// ── Distribution report (Distributor + OEM) ───────────────────────────────
+
+interface DistRow {
+  name: string; total_count: number; won_count: number; lost_count: number
+  prospect_count: number; win_ratio: number; won_tcv: number; pipeline_tcv: number
+}
+
+const DIST_COLORS: Record<string, string> = {
+  Savex:       '#0d9488', Redington: '#6366f1', Crayon:  '#ec4899', None: '#94a3b8',
+  AWS:         '#f97316', Azure:     '#0ea5e9', GCP:     '#22c55e',
+  'Multi-Cloud':'#8b5cf6', Other:    '#64748b', Unspecified: '#cbd5e1',
+}
+function distColor(name: string, idx: number) {
+  return DIST_COLORS[name] ?? PALETTE[idx % PALETTE.length]
+}
+
+function DistSection({ title, data }: { title: string; data: DistRow[] }) {
+  const total = data.reduce((s, r) => s + r.total_count, 0)
+  if (!data.length) return <div className="empty" style={{ padding: 24 }}>No data</div>
+
+  const piePct = ({ cx, cy, midAngle, outerRadius, value }: any) => {
+    if (!total || value === 0) return null
+    const RADIAN = Math.PI / 180
+    const r = outerRadius + 18
+    const x = cx + r * Math.cos(-midAngle * RADIAN)
+    const y = cy + r * Math.sin(-midAngle * RADIAN)
+    const pct = ((value / total) * 100).toFixed(0)
+    return <text x={x} y={y} textAnchor={x > cx ? 'start' : 'end'} dominantBaseline="central" style={{ fontSize: 10, fill: '#374151' }}>{pct}%</text>
+  }
+
+  return (
+    <div className="card" style={{ marginBottom: 16 }}>
+      <div className="card-header"><h3>{title}</h3></div>
+      <div style={{ padding: '16px 20px' }}>
+        {/* Charts row */}
+        <div style={{ display: 'grid', gridTemplateColumns: '260px 1fr', gap: 24, marginBottom: 16 }}>
+          {/* Donut — count distribution */}
+          <div>
+            <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 8 }}>Opportunities (count)</div>
+            <ResponsiveContainer width="100%" height={200}>
+              <PieChart>
+                <Pie data={data} dataKey="total_count" nameKey="name"
+                  cx="50%" cy="50%" outerRadius={78} innerRadius={40}
+                  labelLine={false} label={piePct}>
+                  {data.map((r, i) => <Cell key={r.name} fill={distColor(r.name, i)} />)}
+                </Pie>
+                <Tooltip formatter={(v: any) => [v, 'Opportunities']} />
+              </PieChart>
+            </ResponsiveContainer>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 4 }}>
+              {data.map((r, i) => (
+                <div key={r.name} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11 }}>
+                  <span style={{ width: 8, height: 8, borderRadius: '50%', background: distColor(r.name, i), flexShrink: 0, display: 'inline-block' }} />
+                  <span style={{ flex: 1, color: '#374151' }}>{r.name}</span>
+                  <span style={{ color: '#6b7280' }}>{r.total_count}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Horizontal bars — won TCV + pipeline TCV */}
+          <div>
+            <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 8 }}>TCV Breakdown</div>
+            <ResponsiveContainer width="100%" height={Math.max(180, data.length * 48)}>
+              <BarChart data={data} layout="vertical" barCategoryGap="30%" barGap={3}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" horizontal={false} />
+                <XAxis type="number" tickFormatter={fmt} tick={{ fontSize: 10, fill: '#6b7280' }} axisLine={false} tickLine={false} />
+                <YAxis type="category" dataKey="name" tick={{ fontSize: 12, fill: '#374151' }} axisLine={false} tickLine={false} width={90} />
+                <Tooltip formatter={(v: any, name: any) => [fmt(Number(v)), name]} />
+                <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 11, color: '#6b7280' }} />
+                <Bar dataKey="won_tcv" name="Won TCV" radius={[0, 3, 3, 0]}>
+                  {data.map((r, i) => <Cell key={r.name} fill={distColor(r.name, i)} />)}
+                </Bar>
+                <Bar dataKey="pipeline_tcv" name="Pipeline TCV" radius={[0, 3, 3, 0]} fill="#e2e8f0">
+                  {data.map((r, i) => <Cell key={r.name} fill={distColor(r.name, i) + '55'} />)}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        {/* Detail table */}
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>{title.replace('By ', '')}</th>
+                <th style={{ textAlign: 'right' }}>Total</th>
+                <th style={{ textAlign: 'right' }}>Prospects</th>
+                <th style={{ textAlign: 'right' }}>Won</th>
+                <th style={{ textAlign: 'right' }}>Lost</th>
+                <th style={{ textAlign: 'right' }}>Win Rate</th>
+                <th style={{ textAlign: 'right' }}>Won TCV</th>
+                <th style={{ textAlign: 'right' }}>Pipeline TCV</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.map((r, i) => (
+                <tr key={r.name}>
+                  <td>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                      <span style={{ width: 8, height: 8, borderRadius: '50%', background: distColor(r.name, i), display: 'inline-block', flexShrink: 0 }} />
+                      <span style={{ fontWeight: 600 }}>{r.name}</span>
+                    </span>
+                  </td>
+                  <td style={{ textAlign: 'right' }}>{r.total_count}</td>
+                  <td style={{ textAlign: 'right', color: '#d97706' }}>{r.prospect_count}</td>
+                  <td style={{ textAlign: 'right', color: '#059669', fontWeight: 600 }}>{r.won_count}</td>
+                  <td style={{ textAlign: 'right', color: '#dc2626' }}>{r.lost_count}</td>
+                  <td style={{ textAlign: 'right' }}>
+                    <span style={{ fontWeight: 600, color: r.win_ratio >= 50 ? '#059669' : r.win_ratio >= 25 ? '#d97706' : '#dc2626' }}>
+                      {r.win_ratio.toFixed(1)}%
+                    </span>
+                  </td>
+                  <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 600 }}>{fmt(r.won_tcv)}</td>
+                  <td style={{ textAlign: 'right', fontFamily: 'monospace', color: '#64748b' }}>{fmt(r.pipeline_tcv)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function DistributionReport() {
+  const { data, isLoading } = useQuery<{ byDistributor: DistRow[]; byOEM: DistRow[] }>({
+    queryKey: ['distribution'],
+    queryFn: () => api.get('/reports/distribution').then(r => r.data),
+  })
+
+  if (isLoading) return <div className="empty">Loading…</div>
+  if (!data) return <div className="empty">No data available.</div>
+
+  const totalProjects = data.byDistributor.reduce((s, r) => s + r.total_count, 0)
+  const totalWon      = data.byDistributor.reduce((s, r) => s + r.won_count, 0)
+  const totalWonTCV   = data.byDistributor.reduce((s, r) => s + r.won_tcv, 0)
+
+  return (
+    <div>
+      <div className="stat-grid" style={{ gridTemplateColumns: 'repeat(3,1fr)', marginBottom: 20 }}>
+        <div className="stat-card accent">
+          <div className="label">Total Opportunities</div>
+          <div className="value">{totalProjects}</div>
+        </div>
+        <div className="stat-card success">
+          <div className="label">Won</div>
+          <div className="value">{totalWon}</div>
+          <div className="sub">{totalProjects > 0 ? ((totalWon / totalProjects) * 100).toFixed(1) : 0}% win rate</div>
+        </div>
+        <div className="stat-card">
+          <div className="label">Won TCV</div>
+          <div className="value" style={{ fontSize: 20 }}>{fmt(totalWonTCV)}</div>
+        </div>
+      </div>
+      <DistSection title="By Distributor" data={data.byDistributor} />
+      <DistSection title="By OEM / Cloud Provider" data={data.byOEM} />
+    </div>
+  )
+}
+
 // ── Lead Sources report ────────────────────────────────────────────────────
 
 interface LeadSourceRow {
@@ -215,7 +377,7 @@ function LeadSourcesReport() {
 
 export default function Reports() {
   const fy = FY
-  const [activeTab, setActiveTab] = useState<'financials' | 'lead-sources'>('financials')
+  const [activeTab, setActiveTab] = useState<'financials' | 'lead-sources' | 'distribution'>('financials')
 
   const { data: kpis, isLoading } = useQuery({
     queryKey: ['kpis', fy],
@@ -257,7 +419,7 @@ export default function Reports() {
     <div>
       {/* Tab strip */}
       <div style={{ display: 'flex', borderBottom: '2px solid var(--border)', marginBottom: 20 }}>
-        {([['financials','Financial Reports'],['lead-sources','Lead Sources']] as const).map(([key, label]) => (
+        {([['financials','Financial Reports'],['lead-sources','Lead Sources'],['distribution','Distribution']] as const).map(([key, label]) => (
           <button key={key} onClick={() => setActiveTab(key as any)}
             style={{ padding: '9px 20px', border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: 600, background: 'transparent',
               borderBottom: activeTab === key ? '2px solid var(--amber)' : '2px solid transparent',
@@ -267,7 +429,8 @@ export default function Reports() {
         ))}
       </div>
 
-      {activeTab === 'lead-sources' && <LeadSourcesReport />}
+      {activeTab === 'lead-sources'  && <LeadSourcesReport />}
+      {activeTab === 'distribution'  && <DistributionReport />}
 
       {activeTab === 'financials' && <>
       <div style={{ marginBottom: 16 }}>

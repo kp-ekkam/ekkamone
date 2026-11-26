@@ -41,4 +41,9 @@ app.use((err, req, res, _next) => {
 });
 
 const PORT = process.env.PORT || 3001;
-app.listen(PORT, () => console.log(`EkkamOne API running on port ${PORT}`));
+
+// Re-apply any schema updates a DB restore may have dropped, then start listening.
+// A failed check is logged but doesn't stop the server.
+require('./db/ensure-schema').ensureSchema()
+  .catch(err => console.error('Schema check failed:', err.message))
+  .finally(() => app.listen(PORT, () => console.log(`EkkamOne API running on port ${PORT}`)));

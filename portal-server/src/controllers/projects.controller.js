@@ -14,6 +14,8 @@ async function getValidStages() {
 const PROJECT_SELECT = `
   SELECT p.*,
          c.name  AS customer_name,
+         c.deal_source AS customer_deal_source,
+         c.distributor AS customer_distributor,
          rt.name AS revenue_type,
          pt.name AS project_type,
          ow.name AS account_owner,
@@ -94,7 +96,7 @@ async function update(req, res) {
          project_type_id  = ?,
          cloud_provider   = ?,
          funding_tags     = ?,
-         distributor      = ?,
+         distributor      = COALESCE(?, distributor),
          stage            = ?,
          tcv              = ?,
          start_date       = ?,
@@ -103,7 +105,7 @@ async function update(req, res) {
          lead_gen_date    = ?,
          account_owner_id = ?,
          sourced_by_id    = ?,
-         deal_source      = ?,
+         deal_source      = COALESCE(?, deal_source),
          probability      = ?,
          close_date       = ?,
          lost_reason      = ?
@@ -129,6 +131,44 @@ async function update(req, res) {
     const [[row]] = await pool.query(PROJECT_SELECT + ' WHERE p.id = ?', [id]);
     res.json(row);
   } catch (err) { console.error(err); res.status(500).json({ error: 'Server error' }); }
+}
+
+// POST /api/projects/bulk — { customer_id, projects: [{ name, revenue_type_id, ... }] }
+async function createBulk(req, res) {
+  const { customer_id, projects } = req.body;
+  if (!customer_id) return res.status(400).json({ error: 'customer_id is required' });
+  if (!Array.isArray(projects) || !projects.length) return res.status(400).json({ error: 'At least one project is required' });
+  const missing = projects.findIndex(p => !p.name || !String(p.name).trim());
+  if (missing >= 0) return res.status(400).json({ error: `Row ${missing + 1}: project name is required` });
+
+  const validStages = await getValidStages();
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const ids = [];
+    for (const p of projects) {
+      const [r] = await conn.query(
+        `INSERT INTO projects
+           (customer_id, name, revenue_type_id, project_type_id, cloud_provider,
+            funding_tags, stage, tcv, start_date, end_date)
+         VALUES (?,?,?,?,?,?,?,?,?,?)`,
+        [customer_id, String(p.name).trim(), p.revenue_type_id||null, p.project_type_id||null,
+         p.cloud_provider||null, p.incentive||null,
+         validStages.includes(p.stage) ? p.stage : 'prospect',
+         p.tcv||null, p.start_date||null, p.end_date||null]
+      );
+      ids.push(r.insertId);
+    }
+    await conn.commit();
+    const [rows] = await pool.query(PROJECT_SELECT + ' WHERE p.id IN (?)', [ids]);
+    res.status(201).json(rows);
+  } catch (err) {
+    await conn.rollback();
+    console.error('projects createBulk:', err);
+    res.status(500).json({ error: 'Server error' });
+  } finally {
+    conn.release();
+  }
 }
 
 async function remove(req, res) {
@@ -175,4 +215,4 @@ async function deleteLookup(req, res) {
   } catch { res.status(500).json({ error: 'Server error' }); }
 }
 
-module.exports = { list, create, update, remove, getLookups, upsertLookup, deleteLookup };
+module.exports = { list, create, createBulk, update, remove, getLookups, upsertLookup, deleteLookup };

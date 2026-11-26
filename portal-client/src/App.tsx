@@ -47,8 +47,11 @@ export default function App() {
 
               {/* Finance + Admin */}
               <Route path="revenue"  element={<RoleRoute roles={['admin','finance']} permission="view_revenue"><Revenue /></RoleRoute>} />
-              <Route path="expenses" element={<RoleRoute roles={['admin','finance']} permission="view_expenses"><Expenses /></RoleRoute>} />
               <Route path="pl"       element={<RoleRoute roles={['admin','finance']} permission="view_pl"><PL /></RoleRoute>} />
+              <Route path="expenses/payroll" element={<RoleRoute roles={['admin','finance']} permission="view_expenses"><Expenses section="payroll" /></RoleRoute>} />
+              <Route path="expenses/opex"    element={<RoleRoute roles={['admin','finance']} permission="view_expenses"><Expenses section="opex" /></RoleRoute>} />
+              <Route path="expenses/capex"   element={<RoleRoute roles={['admin','finance']} permission="view_expenses"><Expenses section="capex" /></RoleRoute>} />
+              <Route path="expenses"         element={<Navigate to="expenses/payroll" replace />} />
               <Route path="reports"  element={<RoleRoute roles={['admin','finance','viewer']} permission="view_reports"><Reports /></RoleRoute>} />
 
               {/* Sales + Admin */}

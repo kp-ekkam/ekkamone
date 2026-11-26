@@ -190,9 +190,9 @@ export default function Dashboard() {
           <div className="sub">Actuals + Projected · FY {fy}–{(fy+1).toString().slice(2)}</div>
         </div>
         <div className="stat-card">
-          <div className="label"><TrendingUp size={12} style={{ marginRight: 4 }} />Actuals YTD</div>
+          <div className="label"><TrendingUp size={12} style={{ marginRight: 4 }} />Revenue YTD</div>
           <div className="value" style={{ color: '#059669' }}>{isLoading ? '…' : formatINR(s?.actualsYTD ?? 0)}</div>
-          <div className="sub">Confirmed revenue</div>
+          <div className="sub">Apr – current month (actuals + projected)</div>
         </div>
         {canFinance && (
           <div className={`stat-card ${!s || s.netProfit >= 0 ? 'success' : 'warning'}`}>

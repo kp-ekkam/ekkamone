@@ -8,6 +8,7 @@ router.post('/lookups/:table', c.upsertLookup);
 router.delete('/lookups/:table/:id', c.deleteLookup);
 router.get('/', c.list);
 router.post('/', c.create);
+router.post('/bulk', c.createBulk);
 router.put('/:id', c.update);
 router.delete('/:id', c.remove);
 

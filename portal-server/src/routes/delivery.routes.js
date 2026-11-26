@@ -6,6 +6,8 @@ const { authenticate } = require('../middleware/auth');
 router.use(authenticate);
 
 router.get('/projects',               ctrl.listProjects);
+router.get('/all-tasks',              ctrl.listAllTasks);
+router.get('/employees',              ctrl.listAllEmployees);
 router.get('/:projectId/tasks',       ctrl.listTasks);
 router.post('/:projectId/tasks',      ctrl.createTask);
 router.put('/tasks/:id',              ctrl.updateTask);

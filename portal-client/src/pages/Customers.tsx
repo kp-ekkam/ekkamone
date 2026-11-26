@@ -6,12 +6,13 @@ interface Customer {
   id: number; name: string; industry: string | null
   contact_name: string | null; contact_email: string | null
   contact_phone: string | null; notes: string | null; status: string
-  deal_source: string | null
+  deal_source: string | null; distributor: string | null
 }
 
 type SortDir = 'asc' | 'desc'
 
-const EMPTY = { name: '', industry: '', contact_name: '', contact_email: '', contact_phone: '', notes: '', status: 'active', deal_source: '' }
+const DISTRIBUTOR_OPTIONS = ['Savex', 'Redington', 'Crayon']
+const EMPTY = { name: '', industry: '', contact_name: '', contact_email: '', contact_phone: '', notes: '', status: 'active', deal_source: '', distributor: '' }
 
 export default function Customers() {
   const qc = useQueryClient()
@@ -78,7 +79,7 @@ export default function Customers() {
     setEditing(c)
     setForm({ name: c.name, industry: c.industry||'', contact_name: c.contact_name||'',
               contact_email: c.contact_email||'', contact_phone: c.contact_phone||'',
-              notes: c.notes||'', status: c.status, deal_source: c.deal_source||'' })
+              notes: c.notes||'', status: c.status, deal_source: c.deal_source||'', distributor: c.distributor||'' })
     setError(''); setShowModal(true)
   }
 
@@ -90,6 +91,7 @@ export default function Customers() {
       if (editing) await api.put(`/customers/${editing.id}`, form)
       else await api.post('/customers', form)
       qc.invalidateQueries({ queryKey: ['customers'] })
+      qc.invalidateQueries({ queryKey: ['projects'] })
       setShowModal(false)
     } catch (err: any) { setError(err.response?.data?.error || 'Save failed') }
     finally { setSaving(false) }
@@ -132,6 +134,7 @@ export default function Customers() {
                   <SortTh col="name">Customer Name</SortTh>
                   <SortTh col="industry">Industry</SortTh>
                   <SortTh col="deal_source">Lead Source</SortTh>
+                  <SortTh col="distributor">Distributor</SortTh>
                   <th>Contact</th>
                   <th>Email</th>
                   <th>Phone</th>
@@ -146,6 +149,11 @@ export default function Customers() {
                     <td style={{ fontWeight: 600 }}>{c.name}</td>
                     <td>{c.industry || '—'}</td>
                     <td>{c.deal_source || <span style={{ color: '#94a3b8' }}>—</span>}</td>
+                    <td>
+                      {c.distributor
+                        ? <span className="badge badge-neutral" style={{ fontSize: 11 }}>{c.distributor}</span>
+                        : <span style={{ color: '#94a3b8' }}>—</span>}
+                    </td>
                     <td>{c.contact_name || '—'}</td>
                     <td>{c.contact_email || '—'}</td>
                     <td>{c.contact_phone || '—'}</td>
@@ -194,11 +202,21 @@ export default function Customers() {
                     <label>Phone</label>
                     <input value={form.contact_phone} onChange={e => setForm({...form, contact_phone: e.target.value})} placeholder="+91 98765 43210" />
                   </div>
+                  <div className="form-group" />
+                </div>
+                <div className="form-row">
                   <div className="form-group">
                     <label>Source of Lead</label>
                     <select value={form.deal_source} onChange={e => setForm({...form, deal_source: e.target.value})}>
                       <option value="">— Not specified —</option>
                       {dealSources.map(ls => <option key={ls.id} value={ls.name}>{ls.name}</option>)}
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label>Distributor</label>
+                    <select value={form.distributor} onChange={e => setForm({...form, distributor: e.target.value})}>
+                      <option value="">— None —</option>
+                      {DISTRIBUTOR_OPTIONS.map(d => <option key={d} value={d}>{d}</option>)}
                     </select>
                   </div>
                 </div>

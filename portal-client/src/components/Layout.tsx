@@ -4,7 +4,8 @@ import type { Role } from '../contexts/AuthContext'
 import {
   LayoutDashboard, TrendingUp, Receipt, BarChart3,
   Building2, FolderKanban, Settings, LogOut, FileText,
-  UserCheck, Layers, Rocket, Upload, ClipboardList
+  UserCheck, Layers, Rocket, Upload, ClipboardList,
+  Wallet, Package
 } from 'lucide-react'
 
 interface NavItem {
@@ -14,9 +15,11 @@ interface NavItem {
 
 const nav: NavItem[] = [
   { label: 'Dashboard',       to: '/',                icon: LayoutDashboard, section: 'Overview' },
-  { label: 'Revenue',         to: '/revenue',         icon: TrendingUp,      section: 'Finance',    permission: 'view_revenue' },
-  { label: 'Expenses',        to: '/expenses',        icon: Receipt,         section: null,          permission: 'view_expenses' },
-  { label: 'P&L',             to: '/pl',              icon: FileText,        section: null,          permission: 'view_pl' },
+  { label: 'Revenue',         to: '/revenue',              icon: TrendingUp,  section: 'Finance',    permission: 'view_revenue' },
+  { label: 'P&L',             to: '/pl',                   icon: FileText,    section: null,          permission: 'view_pl' },
+  { label: 'Payroll',         to: '/expenses/payroll',     icon: Wallet,      section: 'Expenses',    permission: 'view_expenses' },
+  { label: 'Other OpEx',      to: '/expenses/opex',        icon: Receipt,     section: null,          permission: 'view_expenses' },
+  { label: 'CapEx',           to: '/expenses/capex',       icon: Package,     section: null,          permission: 'view_expenses' },
   { label: 'Sales Engine',    to: '/sales',           icon: Rocket,          section: 'Sales',       permission: 'view_sales' },
   { label: 'Customers',       to: '/customers',       icon: Building2,       section: null,          permission: 'view_customers' },
   { label: 'Projects',        to: '/projects',        icon: FolderKanban,    section: null,          permission: 'view_projects' },

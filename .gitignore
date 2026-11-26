@@ -29,3 +29,11 @@ Thumbs.db
 # Temp deploy artifacts
 /tmp/
 *.tar.gz
+
+# Server keys and DB backups / exports — never commit
+*.pem
+*.ppk
+*.sql.txt
+deploy/*backup*
+*backup*.txt
+exports/

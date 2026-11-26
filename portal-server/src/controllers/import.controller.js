@@ -316,6 +316,89 @@ async function importExpenses(req, res) {
   } finally { conn.release(); }
 }
 
+// ── Delivery Tasks ────────────────────────────────────────────────────────────
+
+async function importDeliveryTasks(req, res) {
+  const rows = req.body.rows;
+  if (!Array.isArray(rows) || rows.length === 0)
+    return res.status(400).json({ error: 'No rows provided' });
+
+  const results = { inserted: 0, skipped: 0, errors: [] };
+  const conn = await pool.getConnection();
+  try {
+    // Build lookup maps
+    const [projRows] = await conn.query(`
+      SELECT p.id, p.name AS project_name, c.name AS customer_name
+      FROM projects p JOIN customers c ON c.id = p.customer_id
+    `);
+    // Key: "customer||project" (preferred) or just "project" (fallback)
+    const projByFull = {}, projByName = {};
+    for (const p of projRows) {
+      const fullKey = `${p.customer_name.toLowerCase().trim()}||${p.project_name.toLowerCase().trim()}`;
+      projByFull[fullKey] = p.id;
+      if (!projByName[p.project_name.toLowerCase().trim()])
+        projByName[p.project_name.toLowerCase().trim()] = p.id;
+    }
+
+    const empMap = await buildLookup(conn, 'employees');
+
+    const VALID_STATUS   = new Set(['todo','in_progress','review','blocked','done']);
+    const VALID_PRIORITY = new Set(['low','medium','high','critical']);
+
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      try {
+        const projectName   = str(r.project_name   || r['Project Name']   || r['Project']);
+        const customerName  = str(r.customer_name  || r['Customer Name']  || r['Customer']);
+        const title         = str(r.title          || r['Title']          || r['Task Title'] || r['Task']);
+        const description   = str(r.description    || r['Description']    || r['Desc']);
+        const statusRaw     = str(r.status         || r['Status'])?.toLowerCase().replace(/[\s-]/g, '_') || 'todo';
+        const priorityRaw   = str(r.priority       || r['Priority'])?.toLowerCase() || 'medium';
+        const assignedName  = str(r.assigned_to    || r['Assigned To']    || r['Assignee']);
+        const etaDate       = parseDate(r.eta_date || r['ETA']            || r['ETA Date'] || r['Due Date']);
+        const initialNote   = str(r.initial_note   || r['Notes']          || r['Note']     || r['Update']);
+
+        if (!projectName) { results.errors.push(`Row ${i + 2}: project_name is required`); results.skipped++; continue; }
+        if (!title)        { results.errors.push(`Row ${i + 2}: title is required`);        results.skipped++; continue; }
+
+        // Resolve project id — try full key first, fall back to name-only
+        let projectId = null;
+        if (customerName && projectName) {
+          projectId = projByFull[`${customerName.toLowerCase()}||${projectName.toLowerCase()}`];
+        }
+        if (!projectId) projectId = projByName[projectName.toLowerCase()];
+        if (!projectId) { results.errors.push(`Row ${i + 2}: project "${projectName}" not found`); results.skipped++; continue; }
+
+        const status   = VALID_STATUS.has(statusRaw)     ? statusRaw   : 'todo';
+        const priority = VALID_PRIORITY.has(priorityRaw) ? priorityRaw : 'medium';
+        const assignedTo = assignedName ? (empMap[assignedName.toLowerCase()] ?? null) : null;
+
+        const [existing] = await conn.query(
+          `SELECT COUNT(*) AS cnt FROM delivery_tasks WHERE project_id = ? AND title = ?`,
+          [projectId, title]
+        );
+        if (existing[0].cnt > 0) { results.skipped++; continue; }
+
+        const [ins] = await conn.query(
+          `INSERT INTO delivery_tasks (project_id, title, description, status, priority, assigned_to, eta_date, sort_order)
+           VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(t2.sort_order),0)+1 FROM delivery_tasks t2 WHERE t2.project_id = ? AND t2.status = ?))`,
+          [projectId, title, description, status, priority, assignedTo, etaDate || null, projectId, status]
+        );
+
+        if (initialNote) {
+          await conn.query(
+            `INSERT INTO delivery_updates (task_id, note) VALUES (?, ?)`,
+            [ins.insertId, initialNote]
+          );
+        }
+
+        results.inserted++;
+      } catch (e) { results.errors.push(`Row ${i + 2}: ${e.message}`); results.skipped++; }
+    }
+    res.json(results);
+  } finally { conn.release(); }
+}
+
 module.exports = {
   importCustomers,
   importEmployees,
@@ -323,4 +406,5 @@ module.exports = {
   importRevenue,
   importSalaries,
   importExpenses,
+  importDeliveryTasks,
 };

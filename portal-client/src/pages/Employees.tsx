@@ -5,13 +5,14 @@ import { useAuth } from '../contexts/AuthContext'
 
 interface Employee {
   id: number; name: string; designation: string | null; role_type: string
-  annual_ctc: number | null; join_date: string | null; exit_date: string | null; status: string
+  annual_ctc: number | null; join_date: string | null; exit_date: string | null
+  status: string; is_tbh: number
 }
 
 type SortDir = 'asc' | 'desc'
 
 const ROLE_TYPES = ['regular', 'consultant', 'part-time', 'intern', 'contract']
-const EMPTY = { name: '', designation: '', role_type: 'regular', annual_ctc: '', join_date: '', exit_date: '', status: 'active', sort_order: '0' }
+const EMPTY = { name: '', designation: '', role_type: 'regular', annual_ctc: '', join_date: '', exit_date: '', status: 'active', sort_order: '0', is_tbh: false }
 
 export default function Employees() {
   const qc = useQueryClient()
@@ -71,7 +72,7 @@ export default function Employees() {
     setEditing(e)
     setForm({ name: e.name, designation: e.designation||'', role_type: e.role_type,
       annual_ctc: e.annual_ctc ? String(e.annual_ctc) : '', join_date: e.join_date?.slice(0,10)||'',
-      exit_date: e.exit_date?.slice(0,10)||'', status: e.status, sort_order: '0' })
+      exit_date: e.exit_date?.slice(0,10)||'', status: e.status, sort_order: '0', is_tbh: !!e.is_tbh })
     setError(''); setShowModal(true)
   }
 
@@ -80,7 +81,7 @@ export default function Employees() {
     if (!form.name.trim()) { setError('Name is required'); return }
     setSaving(true); setError('')
     try {
-      const payload = { ...form, annual_ctc: form.annual_ctc ? parseFloat(form.annual_ctc) : null }
+      const payload = { ...form, annual_ctc: form.annual_ctc ? parseFloat(form.annual_ctc) : null, is_tbh: form.is_tbh ? 1 : 0 }
       if (editing) await api.put(`/employees/${editing.id}`, payload)
       else await api.post('/employees', payload)
       qc.invalidateQueries({ queryKey: ['employees'] })
@@ -90,15 +91,19 @@ export default function Employees() {
     finally { setSaving(false) }
   }
 
-  const active = employees.filter(e => e.status === 'active').length
+  const active  = employees.filter(e => e.status === 'active' && !e.is_tbh).length
+  const tbhCount = employees.filter(e => e.is_tbh).length
   const fmtINR = (v: number) => '₹' + v.toLocaleString('en-IN', { maximumFractionDigits: 0 })
 
   return (
     <div>
       <div className="flex items-center justify-between mb-4">
-        <div className="stat-grid" style={{ gridTemplateColumns: 'repeat(2,1fr)', gap: 12, marginBottom: 0 }}>
+        <div className="stat-grid" style={{ gridTemplateColumns: 'repeat(3,1fr)', gap: 12, marginBottom: 0 }}>
           <div className="stat-card accent" style={{ padding: '12px 20px' }}>
             <div className="label">Active Headcount</div><div className="value" style={{ fontSize: 28 }}>{active}</div>
+          </div>
+          <div className="stat-card" style={{ padding: '12px 20px', borderLeft: '3px solid #a855f7' }}>
+            <div className="label">To Be Hired (TBH)</div><div className="value" style={{ fontSize: 28, color: '#a855f7' }}>{tbhCount}</div>
           </div>
           <div className="stat-card" style={{ padding: '12px 20px' }}>
             <div className="label">Total</div><div className="value" style={{ fontSize: 28, color: '#94a3b8' }}>{employees.length}</div>
@@ -139,15 +144,27 @@ export default function Employees() {
               </thead>
               <tbody>
                 {visible.map(emp => (
-                  <tr key={emp.id}>
+                  <tr key={emp.id} style={emp.is_tbh ? { background: '#faf5ff', opacity: 0.85 } : undefined}>
                     <td style={{ color: '#94a3b8', fontSize: 12, fontFamily: 'monospace' }}>{emp.id}</td>
-                    <td style={{ fontWeight: 600 }}>{emp.name}</td>
+                    <td style={{ fontWeight: 600 }}>
+                      {emp.name}
+                      {!!emp.is_tbh && (
+                        <span style={{ marginLeft: 7, fontSize: 10, fontWeight: 700, background: '#ede9fe', color: '#7c3aed', borderRadius: 4, padding: '2px 6px', verticalAlign: 'middle', letterSpacing: '0.03em' }}>
+                          TBH
+                        </span>
+                      )}
+                    </td>
                     <td>{emp.designation || '—'}</td>
                     <td><span className="badge badge-neutral" style={{ textTransform: 'capitalize', fontSize: 11 }}>{emp.role_type}</span></td>
                     {canSeeCTC && <td style={{ textAlign: 'right', fontFamily: 'monospace', fontSize: 13 }}>{emp.annual_ctc ? fmtINR(emp.annual_ctc) : '—'}</td>}
                     <td>{emp.join_date ? new Date(emp.join_date).toLocaleDateString('en-IN') : '—'}</td>
                     <td>{emp.exit_date ? new Date(emp.exit_date).toLocaleDateString('en-IN') : '—'}</td>
-                    <td><span className={`badge badge-${emp.status === 'active' ? 'success' : 'neutral'}`}>{emp.status}</span></td>
+                    <td>
+                      {emp.is_tbh
+                        ? <span className="badge" style={{ background: '#ede9fe', color: '#7c3aed', fontSize: 11 }}>TBH</span>
+                        : <span className={`badge badge-${emp.status === 'active' ? 'success' : 'neutral'}`}>{emp.status}</span>
+                      }
+                    </td>
                     <td><button className="btn btn-sm btn-secondary" onClick={() => openEdit(emp)}>Edit</button></td>
                   </tr>
                 ))}
@@ -201,12 +218,25 @@ export default function Employees() {
                     <input type="date" value={form.exit_date} onChange={e => setForm({...form, exit_date: e.target.value})} />
                   </div>
                 </div>
-                <div className="form-group">
-                  <label>Status</label>
-                  <select value={form.status} onChange={e => setForm({...form, status: e.target.value})}>
-                    <option value="active">Active</option>
-                    <option value="inactive">Inactive / Exited</option>
-                  </select>
+                <div className="form-row" style={{ alignItems: 'flex-end' }}>
+                  <div className="form-group">
+                    <label>Status</label>
+                    <select value={form.status} onChange={e => setForm({...form, status: e.target.value})}>
+                      <option value="active">Active</option>
+                      <option value="inactive">Inactive / Exited</option>
+                    </select>
+                  </div>
+                  <div className="form-group" style={{ display: 'flex', alignItems: 'center', gap: 8, paddingBottom: 6 }}>
+                    <input
+                      id="tbh-check" type="checkbox"
+                      checked={form.is_tbh}
+                      onChange={e => setForm({ ...form, is_tbh: e.target.checked })}
+                      style={{ width: 16, height: 16, accentColor: '#7c3aed', cursor: 'pointer' }}
+                    />
+                    <label htmlFor="tbh-check" style={{ marginBottom: 0, cursor: 'pointer', color: form.is_tbh ? '#7c3aed' : undefined, fontWeight: form.is_tbh ? 600 : undefined }}>
+                      To Be Hired (TBH)
+                    </label>
+                  </div>
                 </div>
               </div>
               <div className="modal-footer">

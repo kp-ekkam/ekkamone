@@ -57,11 +57,17 @@ function EditCell({ value, isActual, isSaving, computed, onSave }: {
   )
 }
 
+const STAGES = ['all', 'won', 'strong_prospect', 'prospect'] as const
+const STAGE_LABEL: Record<string, string> = { all: 'All', won: 'Won', strong_prospect: 'Strong Prospect', prospect: 'Prospect' }
+type StageFilter = typeof STAGES[number]
+
 export default function Revenue() {
   const qc = useQueryClient()
   const fy = FY
-  const [saving, setSaving] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving]     = useState<string | null>(null)
+  const [error, setError]       = useState<string | null>(null)
+  const [search, setSearch]     = useState('')
+  const [stageFilter, setStageFilter] = useState<StageFilter>('all')
 
   const { data: projects = [], isLoading } = useQuery<Project[]>({
     queryKey: ['revenue-grid', fy],
@@ -92,42 +98,80 @@ export default function Revenue() {
     finally { setSaving(null) }
   }
 
-  // Totals
-  let totalActual = 0, totalProjected = 0
+  // Filter
+  const visible = projects.filter(p => {
+    if (stageFilter !== 'all' && p.stage !== stageFilter) return false
+    if (search.trim()) {
+      const q = search.toLowerCase()
+      return p.customer_name.toLowerCase().includes(q) || p.project_name.toLowerCase().includes(q)
+    }
+    return true
+  })
+
+  // Totals (from filtered rows)
   const colTotals: Record<number, number> = {}
   for (const { month } of FY_MONTHS) colTotals[month] = 0
-  for (const p of projects) {
+  for (const p of visible) {
     for (const { month } of FY_MONTHS) {
-      totalActual    += p.months[month]?.actual    || 0
-      totalProjected += p.months[month]?.projected || 0
       colTotals[month] += (p.months[month]?.actual ?? p.months[month]?.projected ?? 0)
     }
   }
   const grandTotal = Object.values(colTotals).reduce((s, v) => s + v, 0)
-  const fmtINR = (v: number) => '₹' + v.toLocaleString('en-IN', { maximumFractionDigits: 0 })
 
-  // Sticky column widths
-  const W_NAME = 220  // Customer + Project combined cell
+  // Split by past months (YTD) vs future months (remaining projected)
+  // isMonthPast includes the current month, so YTD = Apr → current month
+  let totalYTD = 0, totalRemaining = 0
+  for (const { month } of FY_MONTHS) {
+    if (isMonthPast(month, fy)) totalYTD       += colTotals[month]
+    else                         totalRemaining += colTotals[month]
+  }
+  const fmtINR = (v: number) => '₹' + v.toLocaleString('en-IN', { maximumFractionDigits: 0 })
+  const W_NAME = 220
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-4">
-        <span style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 600 }}>FY 2026–27</span>
-        <a href="/projects" className="btn btn-primary" style={{ textDecoration: 'none' }}>+ Add Project</a>
+      {/* Toolbar */}
+      <div className="flex items-center justify-between mb-4" style={{ gap: 12 }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flex: 1 }}>
+          {/* Stage filter */}
+          <div className="tab-bar" style={{ flexShrink: 0 }}>
+            {STAGES.map(s => (
+              <button key={s} className={`tab-btn${stageFilter === s ? ' active' : ''}`}
+                onClick={() => setStageFilter(s)}>
+                {STAGE_LABEL[s]}
+              </button>
+            ))}
+          </div>
+          {/* Search */}
+          <input
+            value={search} onChange={e => setSearch(e.target.value)}
+            placeholder="Search customer or project…"
+            style={{ flex: 1, maxWidth: 300, padding: '6px 10px', borderRadius: 6, border: '1px solid var(--border)', fontSize: 13, background: 'var(--bg)', color: 'var(--text)' }}
+          />
+          {(search || stageFilter !== 'all') && (
+            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              {visible.length} of {projects.length} shown
+            </span>
+          )}
+        </div>
+        <a href="/projects" className="btn btn-primary" style={{ textDecoration: 'none', flexShrink: 0 }}>+ Add Project</a>
       </div>
 
       <div className="stat-grid" style={{ gridTemplateColumns: 'repeat(3,1fr)', marginBottom: 20 }}>
         <div className="stat-card accent">
-          <div className="label">Actuals (YTD)</div>
-          <div className="value">{fmtINR(totalActual)}</div>
+          <div className="label">YTD (Apr – Oct)</div>
+          <div className="value">{fmtINR(totalYTD)}</div>
+          <div className="sub">Actuals + projected fallback for unbooked months</div>
         </div>
         <div className="stat-card">
-          <div className="label">Projected</div>
-          <div className="value" style={{ color: '#2563eb' }}>{fmtINR(totalProjected)}</div>
+          <div className="label">Remaining (Nov – Mar)</div>
+          <div className="value" style={{ color: '#2563eb' }}>{fmtINR(totalRemaining)}</div>
+          <div className="sub">Projected revenue for future months</div>
         </div>
         <div className="stat-card success">
           <div className="label">FY Total</div>
-          <div className="value">{fmtINR(totalActual + totalProjected)}</div>
+          <div className="value">{fmtINR(grandTotal)}</div>
+          <div className="sub">YTD + Remaining</div>
         </div>
       </div>
 
@@ -148,6 +192,8 @@ export default function Revenue() {
           {error && <div className="error-msg" style={{ margin: 8 }}>{error}</div>}
           {isLoading ? <div className="empty">Loading…</div> : projects.length === 0 ? (
             <div className="empty"><p>No projects yet. <a href="/projects">Add projects</a> to start tracking revenue.</p></div>
+          ) : visible.length === 0 ? (
+            <div className="empty"><p>No projects match the current filter.</p></div>
           ) : (
             <div className="table-wrap" style={{ overflowX: 'auto' }}>
               <table className="month-grid">
@@ -167,12 +213,11 @@ export default function Revenue() {
                   </tr>
                 </thead>
                 <tbody>
-                  {projects.map(proj => {
+                  {visible.map(proj => {
                     const rowTotal = FY_MONTHS.reduce((s, { month }) =>
                       s + (proj.months[month]?.actual ?? proj.months[month]?.projected ?? 0), 0)
                     return (
                       <tr key={proj.id}>
-                        {/* Sticky combined Customer+Project cell */}
                         <td style={{
                           position: 'sticky', left: 0, zIndex: 2,
                           background: 'var(--bg)', borderRight: '2px solid var(--border)',
@@ -186,8 +231,8 @@ export default function Revenue() {
                           </div>
                         </td>
                         <td style={{ textAlign: 'center', padding: '6px 4px' }}>
-                          <span className={`badge badge-${proj.stage === 'won' ? 'success' : proj.stage === 'lost' ? 'danger' : 'warning'}`} style={{ fontSize: 10 }}>
-                            {proj.stage.charAt(0).toUpperCase() + proj.stage.slice(1)}
+                          <span className={`badge badge-${proj.stage === 'won' ? 'success' : proj.stage === 'lost' ? 'danger' : proj.stage === 'strong_prospect' ? 'blue' : 'warning'}`} style={{ fontSize: 10, whiteSpace: 'nowrap' }}>
+                            {STAGE_LABEL[proj.stage] ?? proj.stage}
                           </span>
                         </td>
                         <td style={{ textAlign: 'right', padding: '6px 8px', color: '#64748b', fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>
@@ -195,9 +240,9 @@ export default function Revenue() {
                         </td>
                         {FY_MONTHS.map(({ month }) => {
                           const cell = proj.months[month]
-                          const isPast   = isMonthPast(month, fy)
-                          const value    = cell?.actual ?? cell?.projected ?? null
-                          const isActual = cell?.actual != null || isPast
+                          const isPast     = isMonthPast(month, fy)
+                          const value      = cell?.actual ?? cell?.projected ?? null
+                          const isActual   = cell?.actual != null || isPast
                           const isComputed = !!(proj.computed?.[month])
                           const key = `${proj.id}-${month}`
                           return (
@@ -217,7 +262,7 @@ export default function Revenue() {
                 <tfoot>
                   <tr style={{ background: '#1e293b', color: '#fff' }}>
                     <td colSpan={3} style={{ position: 'sticky', left: 0, zIndex: 2, background: '#1e293b', fontWeight: 700, color: '#fff', padding: '8px 12px' }}>
-                      Total
+                      {visible.length < projects.length ? `Total (${visible.length} filtered)` : 'Total'}
                     </td>
                     {FY_MONTHS.map(({ month }) => (
                       <td key={month} style={{ textAlign: 'right', fontWeight: 700, padding: '8px 8px', background: isCurrentMonth(month) ? '#1e40af' : undefined }}>
