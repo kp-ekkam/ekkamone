@@ -40,6 +40,14 @@ async function list(req, res) {
   } catch (err) { console.error(err); res.status(500).json({ error: 'Server error' }); }
 }
 
+async function get(req, res) {
+  try {
+    const [[row]] = await pool.query(PROJECT_SELECT + ' WHERE p.id = ?', [req.params.id]);
+    if (!row) return res.status(404).json({ error: 'Project not found' });
+    res.json(row);
+  } catch (err) { console.error(err); res.status(500).json({ error: 'Server error' }); }
+}
+
 async function create(req, res) {
   const {
     customer_id, name, revenue_type_id, project_type_id, cloud_provider,
@@ -215,4 +223,4 @@ async function deleteLookup(req, res) {
   } catch { res.status(500).json({ error: 'Server error' }); }
 }
 
-module.exports = { list, create, createBulk, update, remove, getLookups, upsertLookup, deleteLookup };
+module.exports = { list, get, create, createBulk, update, remove, getLookups, upsertLookup, deleteLookup };

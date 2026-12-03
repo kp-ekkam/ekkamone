@@ -27,9 +27,11 @@ function requireRole(...roles) {
 // Permission-based check (queries DB; caches nothing — fast enough for API calls)
 const pool = require('../db/pool');
 
-async function requirePermission(slug) {
+function requirePermission(slug) {
   return async (req, res, next) => {
     if (!req.user) return res.status(401).json({ error: 'Unauthorised' });
+    // Admin has every permission (same rule as the client's hasPermission)
+    if (String(req.user.role).toLowerCase() === 'admin') return next();
     try {
       const [[row]] = await pool.query(
         'SELECT 1 FROM role_permissions WHERE role_name=? AND permission=? LIMIT 1',

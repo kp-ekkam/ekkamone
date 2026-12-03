@@ -1,4 +1,5 @@
 const pool = require('../db/pool');
+const { monthlyRate: tcvMonthlyRate } = require('../utils/tcv');
 
 // Grid: all projects × 12 months for a FY
 async function grid(req, res) {
@@ -46,18 +47,8 @@ async function grid(req, res) {
       const start = p.start_date ? new Date(p.start_date) : null;
       const end   = p.end_date   ? new Date(p.end_date)   : null;
 
-      // Spread TCV evenly over the project's total duration in months
-      let monthlyRate = null;
-      if (tcv && start) {
-        // If no end date, assume 12-month project
-        const effectiveEnd = (end && end > start) ? end : new Date(start.getFullYear() + 1, start.getMonth(), start.getDate());
-        // Number of calendar months the project spans (at least 1)
-        const totalMonths = Math.max(1,
-          (effectiveEnd.getFullYear() - start.getFullYear()) * 12 +
-          (effectiveEnd.getMonth() - start.getMonth())
-        );
-        monthlyRate = Math.round(tcv / totalMonths);
-      }
+      // Spread TCV evenly over every month the contract touches (start and end month inclusive)
+      const monthlyRate = tcvMonthlyRate(tcv, start, end);
 
       const months = { ...(entryMap[p.id] || {}) };
       const computed = {};

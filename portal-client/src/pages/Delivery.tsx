@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import api from '../lib/api'
 import { useAuth } from '../contexts/AuthContext'
 
@@ -676,7 +677,8 @@ export default function Delivery() {
           </span>
           <div>
             <span style={{ color: 'var(--text-muted)', fontSize: 13 }}>{liveDetailProject.customer_name} — </span>
-            <span style={{ fontSize: 15, fontWeight: 700 }}>{liveDetailProject.name}</span>
+            <Link to={`/projects/${liveDetailProject.id}`} className="entity-link" title="Open project"
+              style={{ fontSize: 15, fontWeight: 700 }}>{liveDetailProject.name}</Link>
           </div>
           {canEdit && (
             <button className="btn btn-primary btn-sm"

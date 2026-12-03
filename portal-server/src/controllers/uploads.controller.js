@@ -56,27 +56,48 @@ async function uploadToAzure(filePath, blobName, account) {
 
 // ── controller actions ───────────────────────────────────────────────────────
 
+const PDF_ONLY = ['po', 'invoice'];
+function isPdf(file) {
+  if (file.mimetype !== 'application/pdf' && path.extname(file.originalname).toLowerCase() !== '.pdf') return false;
+  // Check the file really is a PDF (starts with %PDF-), not just named like one
+  try {
+    const fd = fs.openSync(file.path, 'r');
+    const buf = Buffer.alloc(5);
+    fs.readSync(fd, buf, 0, 5, 0);
+    fs.closeSync(fd);
+    return buf.toString('latin1') === '%PDF-';
+  } catch { return false; }
+}
+
 function uploadFile(req, res) {
   upload(req, res, async (err) => {
     if (err) return res.status(400).json({ error: err.message });
     if (!req.file) return res.status(400).json({ error: 'No file provided' });
 
-    const { entityType, entityId, projectId } = req.params;
-    const validTypes = ['proposal', 'sow', 'invoice'];
-    if (!validTypes.includes(entityType)) return res.status(400).json({ error: 'Invalid entity type' });
+    const { entityType, entityId } = req.params;
+    // Billing documents (PO / invoice) aren't tied to a single project
+    const projectId = req.params.projectId ? parseInt(req.params.projectId) : null;
+    const validTypes = ['proposal', 'sow', 'invoice', 'po'];
+    const discard = () => { if (fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path); };
+    if (!validTypes.includes(entityType)) { discard(); return res.status(400).json({ error: 'Invalid entity type' }); }
+    if (PDF_ONLY.includes(entityType) && !isPdf(req.file)) {
+      discard();
+      return res.status(400).json({ error: 'Only PDF files can be attached to POs and invoices' });
+    }
 
     try {
       const account = await getActiveAccount();
       const provider = account?.provider || 'local';
       let storageKey = req.file.filename;
+      const folder = projectId ? `documents/${projectId}` : 'billing';
 
       try {
         if (provider === 's3' && account?.s3_bucket) {
-          const key = `documents/${projectId}/${entityType}/${entityId}/${req.file.filename}`;
+          const key = `${folder}/${entityType}/${entityId}/${req.file.filename}`;
           await uploadToS3(req.file.path, key, account);
           storageKey = key;
         } else if (provider === 'azure' && account?.az_container) {
-          const blobName = `documents/${projectId}/${entityType}/${entityId}/${req.file.filename}`;
+          const blobName = `${folder}/${entityType}/${entityId}/${req.file.filename}`;
           await uploadToAzure(req.file.path, blobName, account);
           storageKey = blobName;
         }
@@ -91,7 +112,7 @@ function uploadFile(req, res) {
         `INSERT INTO document_files
            (entity_type, entity_id, project_id, original_name, storage_provider, storage_key, size, mime_type, uploaded_by)
          VALUES (?,?,?,?,?,?,?,?,?)`,
-        [entityType, parseInt(entityId), parseInt(projectId),
+        [entityType, parseInt(entityId), projectId,
          req.file.originalname, provider, storageKey,
          req.file.size, req.file.mimetype, req.user?.id || null]
       );
@@ -164,6 +185,11 @@ async function deleteFile(req, res) {
   try {
     const [[file]] = await pool.query('SELECT * FROM document_files WHERE id=?', [id]);
     if (!file) return res.status(404).json({ error: 'Not found' });
+
+    if (PDF_ONLY.includes(file.entity_type) && String(req.user?.role).toLowerCase() !== 'admin') {
+      const [[ok]] = await pool.query('SELECT 1 FROM role_permissions WHERE role_name=? AND permission=? LIMIT 1', [req.user?.role, 'edit_billing']);
+      if (!ok) return res.status(403).json({ error: 'Forbidden — requires permission: edit_billing' });
+    }
 
     if (file.storage_provider === 'local') {
       const filePath = path.join(UPLOAD_DIR, file.storage_key);

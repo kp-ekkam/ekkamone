@@ -5,7 +5,7 @@ import {
   LayoutDashboard, TrendingUp, Receipt, BarChart3,
   Building2, FolderKanban, Settings, LogOut, FileText,
   UserCheck, Layers, Rocket, Upload, ClipboardList,
-  Wallet, Package
+  Wallet, Package, ReceiptText
 } from 'lucide-react'
 
 interface NavItem {
@@ -17,6 +17,7 @@ const nav: NavItem[] = [
   { label: 'Dashboard',       to: '/',                icon: LayoutDashboard, section: 'Overview' },
   { label: 'Revenue',         to: '/revenue',              icon: TrendingUp,  section: 'Finance',    permission: 'view_revenue' },
   { label: 'P&L',             to: '/pl',                   icon: FileText,    section: null,          permission: 'view_pl' },
+  { label: 'POs & Invoices',  to: '/billing',              icon: ReceiptText, section: null,          permission: 'view_billing' },
   { label: 'Payroll',         to: '/expenses/payroll',     icon: Wallet,      section: 'Expenses',    permission: 'view_expenses' },
   { label: 'Other OpEx',      to: '/expenses/opex',        icon: Receipt,     section: null,          permission: 'view_expenses' },
   { label: 'CapEx',           to: '/expenses/capex',       icon: Package,     section: null,          permission: 'view_expenses' },

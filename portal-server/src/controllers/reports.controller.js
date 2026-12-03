@@ -1,4 +1,5 @@
 const pool = require('../db/pool');
+const { monthlyRate: tcvMonthlyRate } = require('../utils/tcv');
 
 async function kpis(req, res) {
   const fy = parseInt(req.query.fy_year);
@@ -22,9 +23,11 @@ async function kpis(req, res) {
     // All non-lost projects (for auto-distribution of TCV across months).
     // JOIN customers so orphaned projects are excluded — same set the Revenue grid shows.
     const [projectRows] = await pool.query(`
-      SELECT p.id, p.stage, p.tcv, p.start_date, p.end_date
+      SELECT p.id, p.stage, p.tcv, p.start_date, p.end_date,
+             c.name AS customer_name, rt.name AS revenue_type
       FROM projects p
       JOIN customers c ON c.id = p.customer_id
+      LEFT JOIN revenue_types rt ON rt.id = p.revenue_type_id
       WHERE p.stage != 'lost'
     `);
 
@@ -51,21 +54,16 @@ async function kpis(req, res) {
     for (const m of FY_MONTHS_LIST) monthlyBuckets[m] = { actuals: 0, projected: 0 };
 
     let totalRevenue = 0, actualsYTD = 0;
+    // Per-customer / per-type totals use the same figures as totalRevenue
+    const byCustomer = new Map(), byType = new Map();
 
     for (const p of projectRows) {
+      const before = totalRevenue;
       const tcv   = p.tcv        ? parseFloat(p.tcv)        : null;
       const start = p.start_date ? new Date(p.start_date)   : null;
       const end   = p.end_date   ? new Date(p.end_date)     : null;
 
-      let monthlyRate = null;
-      if (tcv && start) {
-        const effectiveEnd = (end && end > start) ? end : new Date(start.getFullYear() + 1, start.getMonth(), start.getDate());
-        const totalMonths  = Math.max(1,
-          (effectiveEnd.getFullYear() - start.getFullYear()) * 12 +
-          (effectiveEnd.getMonth()    - start.getMonth())
-        );
-        monthlyRate = Math.round(tcv / totalMonths);
-      }
+      const monthlyRate = tcvMonthlyRate(tcv, start, end);
 
       for (const month of FY_MONTHS_LIST) {
         const entry = entryMap[p.id]?.[month];
@@ -89,7 +87,16 @@ async function kpis(req, res) {
           }
         }
       }
+
+      const projTotal = totalRevenue - before;
+      if (projTotal) {
+        byCustomer.set(p.customer_name, (byCustomer.get(p.customer_name) || 0) + projTotal);
+        const t = p.revenue_type ?? null;
+        byType.set(t, (byType.get(t) || 0) + projTotal);
+      }
     }
+    const revByCustomer = [...byCustomer].map(([customer, total]) => ({ customer, total })).sort((a, b) => b.total - a.total);
+    const revByType     = [...byType].map(([revenue_type, total]) => ({ revenue_type, total })).sort((a, b) => b.total - a.total);
 
     // Monthly revenue for chart (replaces the DB-only query)
     const monthlyRev = FY_MONTHS_LIST
@@ -131,31 +138,7 @@ async function kpis(req, res) {
 
     // (monthlyRev is now built in JS above, including auto-distributed projections)
 
-    // Revenue by revenue type
-    const [revByType] = await pool.query(
-      `SELECT rt.name AS revenue_type,
-         SUM(COALESCE(re.actual_amount, re.projected_amount, 0)) AS total
-       FROM revenue_entries re
-       JOIN projects p ON p.id = re.project_id
-       LEFT JOIN revenue_types rt ON rt.id = p.revenue_type_id
-       WHERE (re.month BETWEEN 4 AND 12 AND re.fy_year = ?)
-          OR (re.month BETWEEN 1 AND 3  AND re.fy_year = ?)
-       GROUP BY rt.name ORDER BY total DESC`,
-      [fy, fyNext]
-    );
-
-    // Revenue by customer
-    const [revByCustomer] = await pool.query(
-      `SELECT cu.name AS customer,
-         SUM(COALESCE(re.actual_amount, re.projected_amount, 0)) AS total
-       FROM revenue_entries re
-       JOIN projects p ON p.id = re.project_id
-       JOIN customers cu ON cu.id = p.customer_id
-       WHERE (re.month BETWEEN 4 AND 12 AND re.fy_year = ?)
-          OR (re.month BETWEEN 1 AND 3  AND re.fy_year = ?)
-       GROUP BY cu.name ORDER BY total DESC`,
-      [fy, fyNext]
-    );
+    // (revByType / revByCustomer are built in JS above from the same per-project figures)
 
     // Active employees during FY
     const [empCount] = await pool.query(

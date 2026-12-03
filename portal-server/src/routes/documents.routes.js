@@ -19,16 +19,6 @@ router.post('/:project_id/sow',       c.createSOW);
 router.put('/:project_id/sow/:id',    c.updateSOW);
 router.delete('/:project_id/sow/:id', c.deleteSOW);
 
-// Invoices
-router.get('/:project_id/invoices',        c.listInvoices);
-router.post('/:project_id/invoices',       c.createInvoice);
-router.put('/:project_id/invoices/:id',    c.updateInvoice);
-router.delete('/:project_id/invoices/:id', c.deleteInvoice);
-
-// Payments
-router.get('/:project_id/payments',        c.listPayments);
-router.post('/:project_id/payments',       c.createPayment);
-router.put('/:project_id/payments/:id',    c.updatePayment);
-router.delete('/:project_id/payments/:id', c.deletePayment);
+// Invoices & payments moved to /api/billing (PO-based tracking)
 
 module.exports = router;

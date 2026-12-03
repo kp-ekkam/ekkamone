@@ -1,43 +1,18 @@
 import { useState, useMemo } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import { FileText } from 'lucide-react'
 import api from '../lib/api'
 import { ProjectDocsPanel } from '../components/ProjectDocsPanel'
+import ProjectEditModal, {
+  CLOUD_PROVIDERS, CLOUD_ICON, INCENTIVE_OPTIONS, STAGE_BADGE, firstIncentive,
+  useProjectLookups, invalidateProjectViews, type ProjectRecord,
+} from '../components/ProjectEditModal'
 
-interface Project {
-  id: number; customer_id: number; customer_name: string
-  name: string; revenue_type: string | null; project_type: string | null
-  revenue_type_id: number | null; project_type_id: number | null
-  cloud_provider: string | null
-  funding_tags: string | null   // MySQL SET; UI treats the first value as the Incentive
-  customer_deal_source: string | null
-  customer_distributor: string | null
-  stage: string; tcv: number | null; start_date: string | null; end_date: string | null
-  notes: string | null; lead_gen_date: string | null
-}
-interface Lookup { id: number; name: string }
-interface Stage { code: string; label: string; sort_order: number }
-interface Lookups { revenue_types: Lookup[]; project_types: Lookup[]; customers: Lookup[]; project_stages: Stage[] }
+type Project = ProjectRecord
 interface CustomerInfo { id: number; name: string; status: string; deal_source: string | null; distributor: string | null }
 
 type SortDir = 'asc' | 'desc'
-
-const CLOUD_PROVIDERS = ['AWS', 'Azure', 'GCP', 'Multi-Cloud', 'Other']
-const CLOUD_ICON: Record<string, string> = {
-  AWS: '🟠', Azure: '🔵', GCP: '🟢', 'Multi-Cloud': '🌐', Other: '☁️',
-}
-const INCENTIVE_OPTIONS = ['ECIF', 'Pre-Assessment', 'Post-Assessment', 'POC'] as const
-
-const STAGE_BADGE: Record<string, string> = { prospect: 'warning', strong_prospect: 'blue', won: 'success', lost: 'danger' }
-
-const firstIncentive = (tags: string | null) => tags ? tags.split(',')[0].trim() : ''
-
-// ── Edit (single project) ────────────────────────────────────────────────────
-const EMPTY_EDIT = {
-  customer_id: '', name: '', revenue_type_id: '', project_type_id: '',
-  cloud_provider: '', incentive: '', stage: 'prospect', tcv: '',
-  start_date: '', end_date: '', notes: '', lead_gen_date: '',
-}
 
 // ── Add (many projects under one customer) ───────────────────────────────────
 interface Row {
@@ -74,7 +49,6 @@ export default function Projects() {
 
   // edit modal
   const [editing, setEditing] = useState<Project | null>(null)
-  const [form, setForm] = useState(EMPTY_EDIT)
 
   // add modal
   const [showAdd, setShowAdd] = useState(false)
@@ -89,17 +63,13 @@ export default function Projects() {
     queryKey: ['projects'],
     queryFn: () => api.get('/projects').then(r => r.data),
   })
-  const { data: lookups } = useQuery<Lookups>({
-    queryKey: ['project-lookups'],
-    queryFn: () => api.get('/projects/lookups').then(r => r.data),
-  })
+  const { data: lookups } = useProjectLookups()
   const { data: customers = [] } = useQuery<CustomerInfo[]>({
     queryKey: ['customers'],
     queryFn: () => api.get('/customers').then(r => r.data),
   })
 
   const stages = lookups?.project_stages ?? []
-  const customerList = lookups?.customers ?? []
   const activeCustomers = customers
     .filter(c => c.status === 'active')
     .sort((a, b) => a.name.localeCompare(b.name))
@@ -142,10 +112,7 @@ export default function Projects() {
     return list
   }, [projects, filterStage, search, sortCol, sortDir])
 
-  function afterSave() {
-    qc.invalidateQueries({ queryKey: ['projects'] })
-    qc.invalidateQueries({ queryKey: ['revenue-grid'] })
-  }
+  const afterSave = () => invalidateProjectViews(qc)
 
   // ── add flow ───────────────────────────────────────────────────────────────
   function openAdd() {
@@ -182,47 +149,6 @@ export default function Projects() {
       })
       afterSave()
       setShowAdd(false)
-    } catch (err: any) { setError(err.response?.data?.error || 'Save failed') }
-    finally { setSaving(false) }
-  }
-
-  // ── edit flow ──────────────────────────────────────────────────────────────
-  function openEdit(p: Project) {
-    setEditing(p)
-    setForm({
-      customer_id: String(p.customer_id), name: p.name,
-      revenue_type_id: p.revenue_type_id ? String(p.revenue_type_id) : '',
-      project_type_id: p.project_type_id ? String(p.project_type_id) : '',
-      cloud_provider: p.cloud_provider || '',
-      incentive: firstIncentive(p.funding_tags),
-      stage: p.stage,
-      tcv: p.tcv ? String(p.tcv) : '',
-      start_date: p.start_date?.slice(0, 10) || '',
-      end_date: p.end_date?.slice(0, 10) || '',
-      notes: p.notes || '',
-      lead_gen_date: p.lead_gen_date?.slice(0, 10) || '',
-    })
-    setError('')
-  }
-
-  async function saveEdit(e: React.FormEvent) {
-    e.preventDefault()
-    if (!editing) return
-    if (!form.customer_id || !form.name.trim()) { setError('Customer and project name are required'); return }
-    setSaving(true); setError('')
-    try {
-      const { incentive, ...rest } = form
-      await api.put(`/projects/${editing.id}`, {
-        ...rest,
-        customer_id: parseInt(form.customer_id),
-        revenue_type_id: form.revenue_type_id ? parseInt(form.revenue_type_id) : null,
-        project_type_id: form.project_type_id ? parseInt(form.project_type_id) : null,
-        tcv: form.tcv ? parseFloat(form.tcv) : null,
-        lead_gen_date: form.lead_gen_date || null,
-        funding_tags: incentive || null,
-      })
-      afterSave()
-      setEditing(null)
     } catch (err: any) { setError(err.response?.data?.error || 'Save failed') }
     finally { setSaving(false) }
   }
@@ -292,7 +218,7 @@ export default function Projects() {
                     <tr key={p.id}>
                       <td style={{ color: '#94a3b8', fontSize: 12, fontFamily: 'monospace' }}>{p.id}</td>
                       <td style={{ fontWeight: 600 }}>{p.customer_name}</td>
-                      <td>{p.name}</td>
+                      <td><Link to={`/projects/${p.id}`} className="entity-link">{p.name}</Link></td>
                       <td>{p.revenue_type || '—'}</td>
                       <td>{p.project_type || '—'}</td>
                       <td style={{ whiteSpace: 'nowrap' }}>
@@ -321,7 +247,7 @@ export default function Projects() {
                       </td>
                       <td>
                         <div style={{ display: 'flex', gap: 6 }}>
-                          <button className="btn btn-sm btn-secondary" onClick={() => openEdit(p)}>Edit</button>
+                          <button className="btn btn-sm btn-secondary" onClick={() => setEditing(p)}>Edit</button>
                           <button className="btn btn-sm btn-secondary" onClick={() => setDocsProjectId(p.id)} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                             <FileText size={12} />Docs
                           </button>
@@ -460,103 +386,7 @@ export default function Projects() {
       )}
 
       {/* ── Edit single project ── */}
-      {editing && (
-        <div className="modal-overlay" onClick={() => setEditing(null)}>
-          <div className="modal" onClick={e => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3>Edit Project #{editing.id}</h3>
-              <button className="modal-close" onClick={() => setEditing(null)}>×</button>
-            </div>
-            <form onSubmit={saveEdit}>
-              <div className="modal-body">
-                {error && <div className="error-msg">{error}</div>}
-                <div className="form-row">
-                  <div className="form-group">
-                    <label>Customer *</label>
-                    <select value={form.customer_id} onChange={e => setForm({ ...form, customer_id: e.target.value })} required>
-                      <option value="">Select customer…</option>
-                      {customerList.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                    </select>
-                  </div>
-                  <div className="form-group">
-                    <label>Project Name *</label>
-                    <input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} required />
-                  </div>
-                </div>
-                <div className="form-row">
-                  <div className="form-group">
-                    <label>Revenue Type</label>
-                    <select value={form.revenue_type_id} onChange={e => setForm({ ...form, revenue_type_id: e.target.value })}>
-                      <option value="">Select…</option>
-                      {lookups?.revenue_types.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-                    </select>
-                  </div>
-                  <div className="form-group">
-                    <label>Project Type</label>
-                    <select value={form.project_type_id} onChange={e => setForm({ ...form, project_type_id: e.target.value })}>
-                      <option value="">Select…</option>
-                      {lookups?.project_types.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-                    </select>
-                  </div>
-                </div>
-                <div className="form-row">
-                  <div className="form-group">
-                    <label>Cloud OEM</label>
-                    <select value={form.cloud_provider} onChange={e => setForm({ ...form, cloud_provider: e.target.value })}>
-                      <option value="">— Not specified —</option>
-                      {CLOUD_PROVIDERS.map(cp => <option key={cp} value={cp}>{CLOUD_ICON[cp]} {cp}</option>)}
-                    </select>
-                  </div>
-                  <div className="form-group">
-                    <label>Incentive</label>
-                    <select value={form.incentive} onChange={e => setForm({ ...form, incentive: e.target.value })}>
-                      <option value="">— None —</option>
-                      {INCENTIVE_OPTIONS.map(o => <option key={o} value={o}>{o}</option>)}
-                    </select>
-                  </div>
-                </div>
-                <div className="form-row">
-                  <div className="form-group">
-                    <label>TCV (₹)</label>
-                    <input type="number" value={form.tcv} onChange={e => setForm({ ...form, tcv: e.target.value })} />
-                  </div>
-                  <div className="form-group">
-                    <label>Stage</label>
-                    <select value={form.stage} onChange={e => setForm({ ...form, stage: e.target.value })}>
-                      {stages.map(s => <option key={s.code} value={s.code}>{s.label}</option>)}
-                    </select>
-                  </div>
-                </div>
-                <div className="form-row">
-                  <div className="form-group">
-                    <label>Start Date</label>
-                    <input type="date" value={form.start_date} onChange={e => setForm({ ...form, start_date: e.target.value })} />
-                  </div>
-                  <div className="form-group">
-                    <label>End Date</label>
-                    <input type="date" value={form.end_date} onChange={e => setForm({ ...form, end_date: e.target.value })} />
-                  </div>
-                </div>
-                <div className="form-row">
-                  <div className="form-group">
-                    <label>Lead Gen Date</label>
-                    <input type="date" value={form.lead_gen_date} onChange={e => setForm({ ...form, lead_gen_date: e.target.value })} />
-                  </div>
-                  <div className="form-group" />
-                </div>
-                <div className="form-group">
-                  <label>Notes</label>
-                  <textarea value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} rows={2} />
-                </div>
-              </div>
-              <div className="modal-footer">
-                <button type="button" className="btn btn-secondary" onClick={() => setEditing(null)}>Cancel</button>
-                <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      {editing && <ProjectEditModal project={editing} onClose={() => setEditing(null)} />}
 
       {/* Inline docs modal */}
       {docsProjectId != null && (() => {

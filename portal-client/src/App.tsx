@@ -16,7 +16,8 @@ import ExpenseMasters from './pages/ExpenseMasters'
 import DataImport from './pages/DataImport'
 import Reports from './pages/Reports'
 import Admin from './pages/Admin'
-import ProjectDocuments from './pages/ProjectDocuments'
+import ProjectDetail from './pages/ProjectDetail'
+import Billing from './pages/Billing'
 import Delivery from './pages/Delivery'
 
 const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1 } } })
@@ -26,10 +27,11 @@ function Protected({ children }: { children: React.ReactNode }) {
   return user ? <>{children}</> : <Navigate to="/login" replace />
 }
 
-function RoleRoute({ roles, permission, children }: { roles?: Role[]; permission?: string; children: React.ReactNode }) {
+function RoleRoute({ roles, permission, children }: { roles?: Role[]; permission?: string | string[]; children: React.ReactNode }) {
   const { user, hasRole, hasPermission } = useAuth()
   if (!user) return <Navigate to="/login" replace />
-  const allowed = (permission && hasPermission(permission)) || (roles && hasRole(...roles))
+  const perms = permission == null ? [] : Array.isArray(permission) ? permission : [permission]
+  const allowed = perms.some(p => hasPermission(p)) || (roles && hasRole(...roles))
   if (!allowed) return <Navigate to="/" replace />
   return <>{children}</>
 }
@@ -48,6 +50,7 @@ export default function App() {
               {/* Finance + Admin */}
               <Route path="revenue"  element={<RoleRoute roles={['admin','finance']} permission="view_revenue"><Revenue /></RoleRoute>} />
               <Route path="pl"       element={<RoleRoute roles={['admin','finance']} permission="view_pl"><PL /></RoleRoute>} />
+              <Route path="billing"  element={<RoleRoute permission="view_billing"><Billing /></RoleRoute>} />
               <Route path="expenses/payroll" element={<RoleRoute roles={['admin','finance']} permission="view_expenses"><Expenses section="payroll" /></RoleRoute>} />
               <Route path="expenses/opex"    element={<RoleRoute roles={['admin','finance']} permission="view_expenses"><Expenses section="opex" /></RoleRoute>} />
               <Route path="expenses/capex"   element={<RoleRoute roles={['admin','finance']} permission="view_expenses"><Expenses section="capex" /></RoleRoute>} />
@@ -58,7 +61,8 @@ export default function App() {
               <Route path="sales"     element={<RoleRoute roles={['admin','sales']} permission="view_sales"><Sales /></RoleRoute>} />
               <Route path="customers" element={<RoleRoute roles={['admin','sales']} permission="view_customers"><Customers /></RoleRoute>} />
               <Route path="projects"  element={<RoleRoute roles={['admin','sales']} permission="view_projects"><Projects /></RoleRoute>} />
-              <Route path="projects/:projectId/docs" element={<RoleRoute roles={['admin','sales','finance']} permission="view_documents"><ProjectDocuments /></RoleRoute>} />
+              <Route path="projects/:projectId" element={<RoleRoute roles={['admin','sales','finance']} permission={['view_projects','view_revenue','view_documents','view_billing']}><ProjectDetail /></RoleRoute>} />
+              <Route path="projects/:projectId/docs" element={<RoleRoute roles={['admin','sales','finance']} permission={['view_projects','view_revenue','view_documents','view_billing']}><ProjectDetail /></RoleRoute>} />
               <Route path="employees" element={<RoleRoute roles={['admin','sales']} permission="view_employees"><Employees /></RoleRoute>} />
               <Route path="delivery"  element={<RoleRoute permission="view_delivery"><Delivery /></RoleRoute>} />
 

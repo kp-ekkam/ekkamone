@@ -1,5 +1,6 @@
 import { useState, useRef } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import api from '../lib/api'
 import { FY_MONTHS, fyYearForMonth, isMonthPast } from '../components/MonthGrid'
 
@@ -154,7 +155,7 @@ export default function Revenue() {
             </span>
           )}
         </div>
-        <a href="/projects" className="btn btn-primary" style={{ textDecoration: 'none', flexShrink: 0 }}>+ Add Project</a>
+        <Link to="/projects" className="btn btn-primary" style={{ textDecoration: 'none', flexShrink: 0 }}>+ Add Project</Link>
       </div>
 
       <div className="stat-grid" style={{ gridTemplateColumns: 'repeat(3,1fr)', marginBottom: 20 }}>
@@ -227,7 +228,7 @@ export default function Revenue() {
                             {proj.customer_name}
                           </div>
                           <div style={{ fontSize: 11.5, color: '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                            #{proj.id} · {proj.project_name}
+                            #{proj.id} · <Link to={`/projects/${proj.id}`} className="entity-link" title="Open project — view and edit details">{proj.project_name}</Link>
                           </div>
                         </td>
                         <td style={{ textAlign: 'center', padding: '6px 4px' }}>

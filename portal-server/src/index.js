@@ -26,6 +26,7 @@ app.use('/api/settings',        require('./routes/settings.routes'));
 app.use('/api/cloud-accounts',  require('./routes/cloud-accounts.routes'));
 app.use('/api/uploads',         require('./routes/uploads.routes'));
 app.use('/api/delivery',        require('./routes/delivery.routes'));
+app.use('/api/billing',         require('./routes/billing.routes'));
 
 const path = require('path');
 app.use('/api/uploads/files', require('express').static(
@@ -43,7 +44,13 @@ app.use((err, req, res, _next) => {
 const PORT = process.env.PORT || 3001;
 
 // Re-apply any schema updates a DB restore may have dropped, then start listening.
-// A failed check is logged but doesn't stop the server.
-require('./db/ensure-schema').ensureSchema()
-  .catch(err => console.error('Schema check failed:', err.message))
-  .finally(() => app.listen(PORT, () => console.log(`EkkamOne API running on port ${PORT}`)));
+// If the DB isn't reachable yet (e.g. MySQL still starting), keep retrying every 30s
+// in the background so new tables appear as soon as it's up — the API still starts.
+const { ensureSchema } = require('./db/ensure-schema');
+function runSchemaCheck(attempt = 1) {
+  return ensureSchema().catch(err => {
+    console.error(`Schema check failed (attempt ${attempt}): ${err.message} — retrying in 30s`);
+    setTimeout(() => runSchemaCheck(attempt + 1), 30000);
+  });
+}
+runSchemaCheck().finally(() => app.listen(PORT, () => console.log(`EkkamOne API running on port ${PORT}`)));
